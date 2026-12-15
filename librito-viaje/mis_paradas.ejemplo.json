@@ -6,7 +6,7 @@
     {"id": "parada-2", "ciudad": "Otavalo", "prefijo": "TE", "pregunta": "Escribe aquí tu pregunta para Otavalo", "mensaje": "Escribe aquí tu mensaje para Otavalo"},
     {"id": "parada-3", "ciudad": "Quito", "prefijo": "TQ", "pregunta": "Escribe aquí tu pregunta para Quito", "mensaje": "Escribe aquí tu mensaje para Quito"},
     {"id": "parada-4", "ciudad": "Baños", "prefijo": "TQm", "pregunta": "Escribe aquí tu pregunta para Baños", "mensaje": "Escribe aquí tu mensaje para Baños"},
-    {"id": "parada-5", "ciudad": "Cuenca", "prefijo": "TQmA", "pregunta": "Escribe aquí tu pregunta para Cuenca", "mensaje": "Escribe aquí tu mensaje para Cuenca"},
-    {"id": "parada-6", "ciudad": "Vilcabamba", "prefijo": "TQmAL", "pregunta": "Escribe aquí tu pregunta para Vilcabamba", "mensaje": "Escribe aquí tu mensaje para Vilcabamba"}
+    {"id": "parada-5", "ciudad": "Puerto López", "prefijo": "TQmA", "pregunta": "Escribe aquí tu pregunta para Puerto López", "mensaje": "Escribe aquí tu mensaje para Puerto López"},
+    {"id": "parada-6", "ciudad": "Máncora", "prefijo": "TQmAL", "pregunta": "Escribe aquí tu pregunta para Máncora", "mensaje": "Escribe aquí tu mensaje para Máncora"}
   ]
 }

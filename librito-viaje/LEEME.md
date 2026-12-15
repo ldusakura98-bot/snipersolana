@@ -66,6 +66,9 @@ La frase sigue siendo aleatoria; solo se descartan las que no encajan.
   `TQmAL` ~20–60 min · **`TQMALm` (6 letras) ~12–24 h**. Si toca mala suerte, puede tardar 2–3× más.
 - Para una parada concreta, `"sin_mayusculas": true` en `mis_paradas.json` acepta mayúscula o minúscula
   desde el 3er carácter. Con 6 letras baja a ~1 h, pero puede salir `TQmaLM` en vez de `TQMALm`.
+- **`"sufijo"`** hace que la dirección **termine** así (p. ej. `"bic"`). Sus letras suman al prefijo:
+  `T…bic` ~1 min · `TQ…bic` ~20 min · `TQm…bic` ~18 h. Combinaciones más largas (como `TQMALm…bic`)
+  tardarían años, y el script las rechaza antes de empezar.
 - Las de 6 letras genéralas **solas, de noche**: `python librito.py generar --solo parada-7`.
   Con `--sin-mayusculas` (desde el 3er carácter, `TQmal` = `TQMAL`) es ~8× más rápido con 5 letras.
 - Deja el PC enchufado. Con Ctrl+C cancelas; la parada en curso no se guarda.

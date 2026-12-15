@@ -1,10 +1,10 @@
 {
-  "_nota": "Copia este archivo como mis_paradas.json y edita preguntas, mensajes y prefijos. NO escribas aquí las respuestas: el script te las pide por consola. 'prefijo' es opcional (bórralo o déjalo vacío para no buscar): en TRON empieza por T, el 2º carácter es una MAYÚSCULA (A–Y, sin I ni O) y no existen 0, O, I ni l minúscula. 'sin_mayusculas': true acepta mayúscula o minúscula desde el 3er carácter (con 6 letras: ~1 h en vez de ~1 día).",
+  "_nota": "Copia este archivo como mis_paradas.json y edita preguntas, mensajes y prefijos. NO escribas aquí las respuestas: el script te las pide por consola. 'prefijo' es opcional (bórralo o déjalo vacío para no buscar): en TRON empieza por T, el 2º carácter es una MAYÚSCULA (A–Y, sin I ni O) y no existen 0, O, I ni l minúscula. 'sufijo' (opcional) hace que la dirección TERMINE así; cada letra de prefijo o sufijo multiplica el tiempo ×58, y el script rechaza combinaciones de más de ~1 día. 'sin_mayusculas': true acepta mayúscula o minúscula desde el 3er carácter (con 6 letras: ~1 h en vez de ~1 día).",
   "paradas": [
     {"id": "parada-0", "ciudad": "Prueba", "prefijo": "TQ", "pregunta": "¿Cómo se llama mi primera mascota?", "mensaje": "Si lees esto, la prueba funcionó."},
-    {"id": "parada-1", "ciudad": "Pasto", "prefijo": "T", "pregunta": "Escribe aquí tu pregunta para Pasto", "mensaje": "Escribe aquí tu mensaje para Pasto"},
-    {"id": "parada-2", "ciudad": "Otavalo", "prefijo": "TE", "pregunta": "Escribe aquí tu pregunta para Otavalo", "mensaje": "Escribe aquí tu mensaje para Otavalo"},
-    {"id": "parada-3", "ciudad": "Quito", "prefijo": "TQ", "pregunta": "Escribe aquí tu pregunta para Quito", "mensaje": "Escribe aquí tu mensaje para Quito"},
+    {"id": "parada-1", "ciudad": "Pasto", "prefijo": "T", "sufijo": "bic", "pregunta": "Escribe aquí tu pregunta para Pasto", "mensaje": "Escribe aquí tu mensaje para Pasto"},
+    {"id": "parada-2", "ciudad": "Otavalo", "prefijo": "TE", "sufijo": "bic", "pregunta": "Escribe aquí tu pregunta para Otavalo", "mensaje": "Escribe aquí tu mensaje para Otavalo"},
+    {"id": "parada-3", "ciudad": "Quito", "prefijo": "TQ", "sufijo": "bic", "pregunta": "Escribe aquí tu pregunta para Quito", "mensaje": "Escribe aquí tu mensaje para Quito"},
     {"id": "parada-4", "ciudad": "Baños", "prefijo": "TQm", "pregunta": "Escribe aquí tu pregunta para Baños", "mensaje": "Escribe aquí tu mensaje para Baños"},
     {"id": "parada-5", "ciudad": "Puerto López", "prefijo": "TQmA", "pregunta": "Escribe aquí tu pregunta para Puerto López", "mensaje": "Escribe aquí tu mensaje para Puerto López"},
     {"id": "parada-6", "ciudad": "Machala", "prefijo": "TQmAL", "pregunta": "Escribe aquí tu pregunta para Machala", "mensaje": "Escribe aquí tu mensaje para Machala"},

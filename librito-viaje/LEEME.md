@@ -54,6 +54,13 @@ Plan:
 
 (`--red solana` sigue disponible: 0,01 SOL por wallet, comisiones de centavos.)
 
+### Formato: 12 palabras o clave privada
+
+- `--formato frase` (por defecto): 12 palabras, compatibles con Phantom y TronLink.
+- `--formato clave` (solo TRON): clave privada de 64 caracteres. En la página, ella toca **Copiar clave**
+  y la pega en TronLink, en *Importar billetera → Clave privada*. Buscar prefijos es **~100 veces más rápido**:
+  `TQmAL` tarda 1–2 min y `TQMALm` unos 20–60 min.
+
 ### Prefijo personalizado (acrónimo) por parada
 
 En `mis_paradas.json` cada parada puede tener `"prefijo"`, por ejemplo `"TQmAL"`. El script prueba

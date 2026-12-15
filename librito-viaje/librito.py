@@ -348,12 +348,15 @@ def cmd_generar(a):
         direccion, publicos = "", []
         for so, resp in zip(sobres, respuestas):
             contenido = {"mensaje": so.get("mensaje", ""), "ciudad": p["ciudad"]}
+            if so.get("imperdibles"):
+                contenido["imperdibles"] = so["imperdibles"]
             if so["tipo"] == "dinero":
                 secreto, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus_de(p),
                                                   p.get("sufijo", ""), a.formato)
                 assert direccion_de_secreto(secreto, a.red, a.formato) == direccion
                 contenido.update({"red": a.red, a.formato: secreto, "direccion": direccion,
-                                  "prefijo": p.get("prefijo", ""), "sufijo": p.get("sufijo", "")})
+                                  "prefijo": p.get("prefijo", ""), "sufijo": p.get("sufijo", ""),
+                                  "monto_usd": p.get("monto_usd")})
                 del secreto
             cif = cifrar(resp, llave_qr, kdf, contenido, f"{p['id']}|{so['tipo']}".encode())
             del contenido
@@ -366,7 +369,7 @@ def cmd_generar(a):
 
         export["paradas"].append({
             "id": p["id"], "ciudad": p["ciudad"], "red": a.red, "kdf": kdf, "llave_qr": True,
-            "sobres": publicos, "direccion": direccion,
+            "sobres": publicos, "direccion": direccion, "monto_usd": p.get("monto_usd"),
         })
         privado[p["id"]] = {"id": p["id"], "ciudad": p["ciudad"], "red": a.red,
                             "direccion": direccion, "llave_qr": llave_qr}
@@ -418,7 +421,11 @@ def construir(url):
     print("\nDirecciones para fondear (también en salida/PRIVADO_llaves_qr.csv):")
     for p in export["paradas"]:
         if p["direccion"]:
-            print(f"  {p['id']:<10} {p['ciudad']:<12} {p['red']:<7} {p['direccion']}")
+            monto = f"{p['monto_usd']} USDT" if p.get("monto_usd") else ""
+            print(f"  {p['id']:<10} {p['ciudad']:<12} {monto:>9}  {p['direccion']}")
+    total = sum(p.get("monto_usd") or 0 for p in export["paradas"])
+    if total:
+        print(f"  Total USDT: {total}  (+ TRX para comisiones en cada wallet)")
 
 
 def crear_qrs(url, paradas, privado):

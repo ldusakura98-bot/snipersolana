@@ -32,6 +32,7 @@
              padding:.3rem 0 .3rem 1rem; margin:.4rem 0 1rem; }
   ol.palabras { columns:2; margin:.6rem 0 0; padding-left:2rem; font-family:ui-monospace, Menlo, monospace;
                 font-size:1.05rem; line-height:1.9; }
+  .imperdibles ul { margin:.4rem 0 1rem; padding-left:1.3rem; line-height:1.6; }
   .aviso { font-size:.9rem; color:#7a3b22; line-height:1.45; }
   .mono { word-break:break-all; font-family:ui-monospace, Menlo, monospace; font-size:.9rem; }
   .clave { background:#f1e6d2; padding:.7rem; border-radius:.5rem; font-size:1rem; }
@@ -66,6 +67,7 @@
     </div>
     <div class="abierto" hidden>
       <div class="mensaje" hidden></div>
+      <div class="imperdibles" hidden><strong>Imperdibles aquí</strong><ul></ul></div>
       <div class="regalo" hidden>
         <p class="aviso">Hay USDT en una billetera de <span class="red"></span>. Abre <span class="app"></span>,
           <span class="como"></span> Nadie legítimo te pedirá nunca esto: no lo compartas ni le hagas captura.</p>
@@ -173,7 +175,17 @@ function abrir(el, c) {
   const q = (sel) => el.querySelector(sel);
   q(".cerrado").hidden = true; q(".abierto").hidden = false;
   if (c.mensaje) { q(".mensaje").textContent = c.mensaje; q(".mensaje").hidden = false; }
+  if (c.imperdibles && c.imperdibles.length) {
+    const ul = q(".imperdibles ul");
+    c.imperdibles.forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+    q(".imperdibles").hidden = false;
+  }
   if (!c.direccion) return;               // sobre sin dinero: solo mensaje
+  if (c.monto_usd) {
+    const m = document.createElement("p"); m.className = "pregunta";
+    m.textContent = "💵 " + c.monto_usd + " USDT para " + c.ciudad;
+    q(".regalo").prepend(m);
+  }
 
   q(".regalo").hidden = false;
   const sol = c.red === "solana";

@@ -104,7 +104,7 @@ def validar_prefijo(red: str, prefijo: str) -> str | None:
             return (f"«{prefijo}»: en TRON el 2º carácter solo puede ser una mayúscula "
                     f"A–Y (sin I ni O). Prueba «T{prefijo[1].upper()}{prefijo[2:]}».")
     if len(prefijo) > 6:
-        return f"«{prefijo}»: más de 6 caracteres tardaría días."
+        return f"«{prefijo}»: más de 6 caracteres tardaría semanas."
     return None
 
 
@@ -153,8 +153,10 @@ def buscar_prefijo(red: str, prefijo: str, mayus: bool):
                 print(f"  ¡Encontrada tras {hechos:,} intentos en {time.time() - t0:.0f} s!")
                 return hallado
             vel = hechos / (time.time() - t0)
-            print(f"\r  {hechos:,} intentos · {vel:,.0f}/s · media estimada "
-                  f"{esperados / vel / 60:,.1f} min", end="", flush=True)
+            m = esperados / vel / 60
+            media = f"{m:,.0f} min" if m < 90 else f"{m / 60:,.1f} h"
+            print(f"\r  {hechos:,} intentos · {vel:,.0f}/s · media estimada {media} "
+                  f"(puede tardar 2–3× más)   ", end="", flush=True)
 
 
 def direccion_de(frase: str, red: str) -> str:
@@ -233,7 +235,8 @@ def cmd_generar(a):
             print(f"\n{p['id']} ({p['ciudad']}) ya existe: se OMITE (podría estar fondeada).")
             continue
         respuesta = pedir_respuesta(p)
-        frase, direccion = nueva_wallet(a.red, p.get("prefijo", ""), not a.sin_mayusculas)
+        mayus = not (a.sin_mayusculas or p.get("sin_mayusculas", False))
+        frase, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus)
         llave_qr = b64url(secrets.token_bytes(16))
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
         llave = derivar_llave(respuesta, llave_qr, salt, kdf)

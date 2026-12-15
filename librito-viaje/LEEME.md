@@ -62,7 +62,11 @@ La frase sigue siendo aleatoria; solo se descartan las que no encajan.
 
 - En TRON toda dirección empieza por **T** y el 2º carácter es **siempre mayúscula** (A–Y, sin I ni O).
 - No existen `0`, `O`, `I` ni `l` (L minúscula). Si pones un prefijo imposible, el script avisa antes de empezar.
-- Tiempo medio aproximado: `TQ` al instante · `TQm` segundos · `TQmA` ~1 min · `TQmAL` ~20–60 min (puede tocar mala suerte y tardar 2–3× más).
+- Tiempo medio aproximado en un PC de 8 núcleos: `TQ` al instante · `TQm` segundos · `TQmA` ~1 min ·
+  `TQmAL` ~20–60 min · **`TQMALm` (6 letras) ~12–24 h**. Si toca mala suerte, puede tardar 2–3× más.
+- Para una parada concreta, `"sin_mayusculas": true` en `mis_paradas.json` acepta mayúscula o minúscula
+  desde el 3er carácter. Con 6 letras baja a ~1 h, pero puede salir `TQmaLM` en vez de `TQMALm`.
+- Las de 6 letras genéralas **solas, de noche**: `python librito.py generar --solo parada-7`.
   Con `--sin-mayusculas` (desde el 3er carácter, `TQmal` = `TQMAL`) es ~8× más rápido con 5 letras.
 - Deja el PC enchufado. Con Ctrl+C cancelas; la parada en curso no se guarda.
 - En la página, el prefijo aparece resaltado en la dirección.

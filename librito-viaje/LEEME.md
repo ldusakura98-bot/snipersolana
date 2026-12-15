@@ -31,12 +31,41 @@ Archivos que se generan en `salida\` (ignorados por git):
 > Si ella pierde el librito: con `PRIVADO_llaves_qr.csv` y la respuesta puedes reimprimir el QR
 > (`construir`). Sin el CSV y sin el librito, esos fondos se pierden. Ni tú ni nadie podrá recuperarlos.
 
-## Elegir red
+## Plan: 6 paradas × $50 en USDT‑TRC20, con ~$3 de TRX por wallet
 
-`--red solana` (recomendada): mover USDT cuesta centavos. Deja **0,01 SOL** en cada wallet;
-eso cubre las comisiones y crear la cuenta de USDT del destinatario (~0,002 SOL).
-`--red tron`: mover USDT‑TRC20 sin energía propia quema TRX (hoy ~7–14 TRX por envío).
-Deja **25–30 TRX** en cada wallet. Antes, comprueba la comisión actual en TronScan.
+Costo de un envío de USDT‑TRC20 sin energía propia, a 100 sun por unidad de energía (dic. 2026,
+TRX ≈ $0,278):
+
+| Destino del envío | TRX quemados | ¿Alcanza con $3 (~10,8 TRX)? |
+|---|---|---|
+| Dirección que **ya tiene** USDT | ~6,5 TRX | **Sí**, para un solo envío |
+| Dirección que **nunca tuvo** USDT | ~13,4 TRX | **No** |
+
+Plan:
+- **Tulcán (parada‑1): ~$4,50 de TRX (~16 TRX).** El primer envío probablemente va a una billetera
+  suya sin USDT, y esa parada paga los ~13,4 TRX.
+- **Las demás paradas: $3 de TRX (~10,8 TRX).** Desde ahí ella manda todo de una vez a esa billetera
+  principal, que ya tiene USDT, o a un depósito TRC20 de exchange que ya haya usado: ~6,5 TRX.
+- El TRX que mandas también **activa** la cuenta TRON. Por eso **manda primero el TRX y después el USDT**.
+- La página le explica esto a ella al abrir cada parada.
+- Antes de confirmar, TronLink muestra la comisión estimada. Si no alcanza, se puede mandar un poco
+  más de TRX a esa dirección.
+- Si el TRX sube o baja mucho antes del viaje, recalcula: 6,5 o 13,4 TRX × precio.
+
+(`--red solana` sigue disponible: 0,01 SOL por wallet, comisiones de centavos.)
+
+### Prefijo personalizado (acrónimo) por parada
+
+En `mis_paradas.json` cada parada puede tener `"prefijo"`, por ejemplo `"TQmAL"`. El script prueba
+frases nuevas hasta que la dirección empiece así. Usa todos los núcleos y muestra el avance.
+La frase sigue siendo aleatoria; solo se descartan las que no encajan.
+
+- En TRON toda dirección empieza por **T** y el 2º carácter es **siempre mayúscula** (A–Y, sin I ni O).
+- No existen `0`, `O`, `I` ni `l` (L minúscula). Si pones un prefijo imposible, el script avisa antes de empezar.
+- Tiempo medio aproximado: `TQ` al instante · `TQm` segundos · `TQmA` minutos · `TQmAL` horas.
+  Con `--sin-mayusculas` (desde el 3er carácter, `TQmal` = `TQMAL`) es ~8× más rápido con 5 letras.
+- Deja el PC enchufado. Con Ctrl+C cancelas; la parada en curso no se guarda.
+- En la página, el prefijo aparece resaltado en la dirección.
 
 Contratos oficiales de USDT. Compruébalos al enviar:
 Solana `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`, TRON `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`.
@@ -72,7 +101,7 @@ y `.\.venv\Scripts\Activate.ps1`.
 
 ```powershell
 # Recomendado: desconecta el WiFi mientras generas
-python librito.py generar --red solana --solo parada-0
+python librito.py generar --solo parada-0
 ```
 
 El script te pide la respuesta dos veces, sin mostrarla. Al final imprime la **dirección** para fondear.
@@ -85,12 +114,12 @@ start salida\qr\parada-0.png
 ```
 
 Prueba completa:
-1. Desde tu exchange o wallet envía **1 USDT** (en la red elegida) y **0,01 SOL** (o 25 TRX) a esa dirección.
+1. Desde tu exchange o wallet envía primero **$3 de TRX** y luego **1 USDT (TRC20)** a esa dirección.
 2. Escanea el QR desde la pantalla con **su tipo de teléfono**, si puedes con el suyo. Primero pon una
    respuesta incorrecta y comprueba que solo dice «No es esa». Luego pon la buena, con mayúsculas o tildes distintas.
-3. Toca «Mostrar las 12 palabras» e impórtalas en Phantom (o TronLink). Comprueba que la dirección
+3. Toca «Mostrar las 12 palabras» e impórtalas en TronLink. Comprueba que la dirección
    coincide y que ves el 1 USDT.
-4. **Manda ese 1 USDT a otra dirección.** Así compruebas que el gas alcanza.
+4. **Manda ese 1 USDT a una dirección que ya tenga USDT.** Antes de confirmar, mira la comisión que muestra TronLink. Así compruebas que los $3 alcanzan.
 5. Si el teléfono se quedó colgado en «Pensando…» (pasa en móviles muy viejos), genera las paradas
    reales con `--memoria-mib 64`.
 
@@ -112,7 +141,7 @@ Prueba completa:
 ### 4. Todas las paradas
 
 ```powershell
-python librito.py generar --red solana
+python librito.py generar
 ```
 
 Las paradas que ya existen (como `parada-0`) se omiten. Te pregunta una por una, de Tulcán a Cuenca.
@@ -131,7 +160,7 @@ No hace falta responder.
 ### 5. Fondear
 
 `salida\PRIVADO_llaves_qr.csv` (o la consola) tiene la dirección de cada parada. A cada una envíale los
-USDT + **0,01 SOL** (o **25–30 TRX**). Comprueba en Solscan o TronScan que llegaron.
+**primero el TRX** (~$4,50 a Tulcán y $3 al resto) y **después los USDT‑TRC20**. Comprueba en TronScan que llegaron.
 
 Al terminar: guarda `PRIVADO_llaves_qr.csv` en una USB y bórralo del PC. Borra también `salida\qr`
 cuando ya hayas impreso.

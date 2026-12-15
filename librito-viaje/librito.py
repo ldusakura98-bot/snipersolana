@@ -2,7 +2,7 @@
 """
 Librito de viaje con QRs.
 
-  python librito.py generar --red solana [--solo parada-0]
+  python librito.py generar [--red tron] [--solo parada-0]
   python librito.py construir --url https://TU-SITIO.netlify.app/pagina.html
 
 Garantías:
@@ -71,10 +71,90 @@ def derivar_llave(respuesta_norm: str, llave_qr: str, salt: bytes, kdf: dict) ->
         hash_len=32, type=Type.ID, version=19)
 
 
-def nueva_wallet(red: str):
-    """Devuelve (frase, dirección). Rutas compatibles con Phantom / TronLink."""
+B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+TRON_2DO = "ABCDEFGHJKLMNPQRSTUVWXY"   # 2º carácter posible en TRON (Z y 9 son rarísimos)
+
+
+def nueva_wallet(red: str, prefijo: str = "", mayus: bool = True):
+    """Devuelve (frase, dirección). Con prefijo, busca usando todos los núcleos."""
+    if prefijo:
+        return buscar_prefijo(red, prefijo, mayus)
     frase = str(Bip39MnemonicGenerator().FromEntropy(secrets.token_bytes(16)))  # 12 palabras
     return frase, direccion_de(frase, red)
+
+
+def coincide(direccion: str, prefijo: str, mayus: bool) -> bool:
+    if mayus:
+        return direccion.startswith(prefijo)
+    # 'T' y el 2º carácter (siempre mayúscula en TRON) exactos; el resto sin distinguir.
+    return (direccion[:2] == prefijo[:2] and
+            direccion[2:len(prefijo)].lower() == prefijo[2:].lower())
+
+
+def validar_prefijo(red: str, prefijo: str) -> str | None:
+    if not prefijo:
+        return None
+    malos = [c for c in prefijo if c not in B58]
+    if malos:
+        return f"«{prefijo}»: {malos} no existen en direcciones (no hay 0, O, I ni l minúscula)."
+    if red == "tron":
+        if prefijo[0] != "T":
+            return f"«{prefijo}»: en TRON toda dirección empieza por T."
+        if len(prefijo) > 1 and prefijo[1] not in TRON_2DO:
+            return (f"«{prefijo}»: en TRON el 2º carácter solo puede ser una mayúscula "
+                    f"A–Y (sin I ni O). Prueba «T{prefijo[1].upper()}{prefijo[2:]}».")
+    if len(prefijo) > 6:
+        return f"«{prefijo}»: más de 6 caracteres tardaría días."
+    return None
+
+
+def intentos_esperados(red: str, prefijo: str, mayus: bool) -> int:
+    n = 1
+    for i, c in enumerate(prefijo):
+        if red == "tron" and i == 0:
+            continue
+        if red == "tron" and i == 1:
+            n *= len(TRON_2DO)
+        elif mayus or c in "123456789" or c.lower() == c.upper():
+            n *= 58
+        else:
+            n *= 58 / 2   # mayúscula o minúscula valen
+    return int(n)
+
+
+def _buscar_lote(args):
+    """Trabajador: prueba `n` frases nuevas; devuelve la primera que encaje o None."""
+    red, prefijo, mayus, n = args
+    for _ in range(n):
+        frase = str(Bip39MnemonicGenerator().FromEntropy(secrets.token_bytes(16)))
+        d = direccion_de(frase, red)
+        if coincide(d, prefijo, mayus):
+            return frase, d
+    return None
+
+
+def buscar_prefijo(red: str, prefijo: str, mayus: bool):
+    import multiprocessing as mp
+    import os
+    import time
+    nucleos = max(1, (os.cpu_count() or 2) - 1)
+    lote = 500
+    esperados = intentos_esperados(red, prefijo, mayus)
+    print(f"  Buscando dirección que empiece por «{prefijo}» "
+          f"({'exacto' if mayus else 'sin distinguir mayúsculas'}) con {nucleos} núcleos; "
+          f"~{esperados:,} intentos de media.")
+    t0, hechos = time.time(), 0
+    with mp.Pool(nucleos) as pool:
+        while True:
+            res = pool.map(_buscar_lote, [(red, prefijo, mayus, lote)] * nucleos)
+            hechos += lote * nucleos
+            hallado = next((r for r in res if r), None)
+            if hallado:
+                print(f"  ¡Encontrada tras {hechos:,} intentos en {time.time() - t0:.0f} s!")
+                return hallado
+            vel = hechos / (time.time() - t0)
+            print(f"\r  {hechos:,} intentos · {vel:,.0f}/s · media estimada "
+                  f"{esperados / vel / 60:,.1f} min", end="", flush=True)
 
 
 def direccion_de(frase: str, red: str) -> str:
@@ -142,18 +222,24 @@ def cmd_generar(a):
     privado = leer_privado()
     kdf = dict(KDF_DEFAULT, m_kib=a.memoria_mib * 1024)
 
+    errores = [e for p in paradas if p["id"] not in ya
+               for e in [validar_prefijo(a.red, p.get("prefijo", ""))] if e]
+    if errores:
+        sys.exit("Prefijos imposibles en mis_paradas.json:\n  " + "\n  ".join(errores))
+
     print(f"Red: {a.red.upper()} · Argon2id m={a.memoria_mib} MiB t={kdf['t']} p={kdf['p']}")
     for p in paradas:
         if p["id"] in ya:
             print(f"\n{p['id']} ({p['ciudad']}) ya existe: se OMITE (podría estar fondeada).")
             continue
         respuesta = pedir_respuesta(p)
-        frase, direccion = nueva_wallet(a.red)
+        frase, direccion = nueva_wallet(a.red, p.get("prefijo", ""), not a.sin_mayusculas)
         llave_qr = b64url(secrets.token_bytes(16))
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
         llave = derivar_llave(respuesta, llave_qr, salt, kdf)
         contenido = json.dumps({"red": a.red, "frase": frase, "direccion": direccion,
-                                "ciudad": p["ciudad"], "mensaje": p["mensaje"]},
+                                "ciudad": p["ciudad"], "mensaje": p["mensaje"],
+                                "prefijo": p.get("prefijo", "")},
                                ensure_ascii=False).encode("utf-8")
         ct = AESGCM(llave).encrypt(nonce, contenido, p["id"].encode())
 
@@ -254,11 +340,13 @@ def main():
     ap = argparse.ArgumentParser(description="Librito de viaje con QRs")
     sub = ap.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("generar", help="crea wallets nuevas y las cifra")
-    g.add_argument("--red", choices=["solana", "tron"], required=True)
+    g.add_argument("--red", choices=["solana", "tron"], default="tron")
     g.add_argument("--config", default=str(AQUI / "mis_paradas.json"))
     g.add_argument("--solo", nargs="+", help="ids a generar, p.ej. parada-0")
     g.add_argument("--memoria-mib", type=int, default=128,
                    help="memoria de Argon2id (por defecto 128; baja a 64 si un móvil viejo falla)")
+    g.add_argument("--sin-mayusculas", action="store_true",
+                   help="el prefijo (desde el 3er carácter) vale en mayúscula o minúscula: mucho más rápido")
     g.set_defaults(f=cmd_generar)
     c = sub.add_parser("construir", help="regenera página y QRs (no toca wallets)")
     c.add_argument("--url", help="URL pública de pagina.html")

@@ -1,16 +1,12 @@
 {
-  "_nota": "Copia este archivo como mis_paradas.json y edita preguntas y mensajes. NO escribas aquí las respuestas: el script te las pide por consola.",
+  "_nota": "Copia este archivo como mis_paradas.json y edita preguntas, mensajes y prefijos. NO escribas aquí las respuestas: el script te las pide por consola. 'prefijo' es opcional (bórralo o déjalo vacío para no buscar): en TRON empieza por T, el 2º carácter es una MAYÚSCULA (A–Y, sin I ni O) y no existen 0, O, I ni l minúscula.",
   "paradas": [
-    { "id": "parada-0",  "ciudad": "Prueba",    "pregunta": "¿Cómo se llama mi primera mascota?",           "mensaje": "Si lees esto, la prueba funcionó." },
-    { "id": "parada-1",  "ciudad": "Tulcán",    "pregunta": "Escribe aquí tu pregunta para Tulcán",           "mensaje": "Escribe aquí tu mensaje para Tulcán" },
-    { "id": "parada-2",  "ciudad": "Ibarra",    "pregunta": "Escribe aquí tu pregunta para Ibarra",           "mensaje": "Escribe aquí tu mensaje para Ibarra" },
-    { "id": "parada-3",  "ciudad": "Otavalo",   "pregunta": "Escribe aquí tu pregunta para Otavalo",          "mensaje": "Escribe aquí tu mensaje para Otavalo" },
-    { "id": "parada-4",  "ciudad": "Quito",     "pregunta": "Escribe aquí tu pregunta para Quito",            "mensaje": "Escribe aquí tu mensaje para Quito" },
-    { "id": "parada-5",  "ciudad": "Cotopaxi",  "pregunta": "Escribe aquí tu pregunta para Cotopaxi",         "mensaje": "Escribe aquí tu mensaje para Cotopaxi" },
-    { "id": "parada-6",  "ciudad": "Quilotoa",  "pregunta": "Escribe aquí tu pregunta para Quilotoa",         "mensaje": "Escribe aquí tu mensaje para Quilotoa" },
-    { "id": "parada-7",  "ciudad": "Baños",     "pregunta": "Escribe aquí tu pregunta para Baños",            "mensaje": "Escribe aquí tu mensaje para Baños" },
-    { "id": "parada-8",  "ciudad": "Riobamba",  "pregunta": "Escribe aquí tu pregunta para Riobamba",         "mensaje": "Escribe aquí tu mensaje para Riobamba" },
-    { "id": "parada-9",  "ciudad": "Alausí",    "pregunta": "Escribe aquí tu pregunta para Alausí",           "mensaje": "Escribe aquí tu mensaje para Alausí" },
-    { "id": "parada-10", "ciudad": "Cuenca",    "pregunta": "Escribe aquí tu pregunta para Cuenca",           "mensaje": "Escribe aquí tu mensaje para Cuenca" }
+    { "id": "parada-0", "ciudad": "Prueba",   "prefijo": "TQ",    "pregunta": "¿Cómo se llama mi primera mascota?",  "mensaje": "Si lees esto, la prueba funcionó." },
+    { "id": "parada-1", "ciudad": "Tulcán",   "prefijo": "TE",    "pregunta": "Escribe aquí tu pregunta para Tulcán",   "mensaje": "Escribe aquí tu mensaje para Tulcán" },
+    { "id": "parada-2", "ciudad": "Otavalo",  "prefijo": "TQ",    "pregunta": "Escribe aquí tu pregunta para Otavalo",  "mensaje": "Escribe aquí tu mensaje para Otavalo" },
+    { "id": "parada-3", "ciudad": "Quito",    "prefijo": "TQm",   "pregunta": "Escribe aquí tu pregunta para Quito",    "mensaje": "Escribe aquí tu mensaje para Quito" },
+    { "id": "parada-4", "ciudad": "Quilotoa", "prefijo": "TQmA",  "pregunta": "Escribe aquí tu pregunta para Quilotoa", "mensaje": "Escribe aquí tu mensaje para Quilotoa" },
+    { "id": "parada-5", "ciudad": "Baños",    "prefijo": "TQmA",  "pregunta": "Escribe aquí tu pregunta para Baños",    "mensaje": "Escribe aquí tu mensaje para Baños" },
+    { "id": "parada-6", "ciudad": "Cuenca",   "prefijo": "TQmAL", "pregunta": "Escribe aquí tu pregunta para Cuenca",   "mensaje": "Escribe aquí tu mensaje para Cuenca" }
   ]
 }

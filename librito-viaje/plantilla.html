@@ -137,8 +137,13 @@ function abrir(c) {
   $("app").textContent = sol ? "Phantom" : "TronLink";
   $("gas").textContent = sol
     ? "La billetera ya trae un poco de SOL para pagar la comisión al mover los USDT."
-    : "La billetera ya trae TRX para pagar la comisión (energía) al mover los USDT.";
-  $("direccion").textContent = c.direccion;
+    : "La billetera trae unos 10 TRX para la comisión: alcanza para UN envío de USDT. "
+      + "Envía todo el saldo de una vez, en red TRON (TRC20), a una dirección que YA tenga USDT "
+      + "(p. ej. tu billetera principal o tu depósito de exchange ya usado): así cuesta ~6,5 TRX. "
+      + "A una dirección que nunca tuvo USDT cuesta ~13 TRX y no alcanzaría.";
+  const pre = c.prefijo ? c.direccion.slice(0, c.prefijo.length) : "";
+  const b = document.createElement("strong"); b.textContent = pre; b.style.color = "var(--acento)";
+  $("direccion").replaceChildren(b, document.createTextNode(c.direccion.slice(pre.length)));
   const ol = $("palabras");
   c.frase.split(" ").forEach((w) => { const li = document.createElement("li"); li.textContent = w; ol.appendChild(li); });
   $("mostrar").onclick = () => {

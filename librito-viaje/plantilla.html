@@ -57,10 +57,14 @@
     <div class="caja">
       <strong>Tu regalo de esta parada</strong>
       <p class="aviso">Hay USDT en una billetera de <span id="red"></span>. Abre <span id="app"></span>,
-        elige «Importar / Restaurar con frase secreta» y escribe estas 12 palabras en orden.
-        Nadie legítimo te pedirá nunca esta frase: no la compartas ni le hagas captura.</p>
-      <button id="mostrar" type="button">Mostrar las 12 palabras</button>
+        <span id="como"></span>
+        Nadie legítimo te pedirá nunca esto: no lo compartas ni le hagas captura.</p>
+      <button id="mostrar" type="button"></button>
       <ol class="palabras" id="palabras" hidden></ol>
+      <div id="bloque-clave" hidden>
+        <p class="dir" id="clave" style="background:#f1e6d2;padding:.7rem;border-radius:.5rem;font-size:1rem"></p>
+        <button id="copiar" type="button">Copiar clave</button>
+      </div>
       <p class="aviso" id="gas"></p>
       <p class="aviso">Dirección (para comprobar que coincide): <span class="dir" id="direccion"></span></p>
       <p class="aviso" id="germina" hidden>🌱 Fíjate en cómo empieza (y termina) la dirección… va creciendo en cada parada.</p>
@@ -148,6 +152,26 @@ function abrir(c) {
   $("germina").hidden = !c.prefijo && !c.sufijo;
   $("direccion").replaceChildren(fuerte(pre),
     document.createTextNode(c.direccion.slice(pre.length, c.direccion.length - suf.length)), fuerte(suf));
+  let caja, txtMostrar;
+  if (c.clave) {   // clave privada (64 caracteres hex)
+    $("como").textContent = "elige «Importar billetera → Clave privada» y pega esta clave (botón Copiar).";
+    $("clave").textContent = c.clave;
+    caja = $("bloque-clave"); txtMostrar = "Mostrar la clave privada";
+    $("copiar").onclick = async () => {
+      try { await navigator.clipboard.writeText(c.clave); $("copiar").textContent = "¡Copiada!"; }
+      catch { $("copiar").textContent = "Mantén pulsada la clave para copiarla"; }
+      setTimeout(() => { $("copiar").textContent = "Copiar clave"; }, 4000);
+    };
+  } else {          // 12 palabras
+    $("como").textContent = "elige «Importar / Restaurar con frase secreta» y escribe estas 12 palabras en orden.";
+    caja = $("palabras"); txtMostrar = "Mostrar las 12 palabras";
+    c.frase.split(" ").forEach((w) => { const li = document.createElement("li"); li.textContent = w; caja.appendChild(li); });
+  }
+  $("mostrar").textContent = txtMostrar;
+  $("mostrar").onclick = () => {
+    caja.hidden = !caja.hidden;
+    $("mostrar").textContent = caja.hidden ? txtMostrar : "Ocultar";
+  };
   mostrar("abierto");
   window.scrollTo(0, 0);
 }

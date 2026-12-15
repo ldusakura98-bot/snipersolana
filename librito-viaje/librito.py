@@ -6,7 +6,7 @@ Librito de viaje con QRs.
   python librito.py construir --url https://TU-SITIO.netlify.app/pagina.html
 
 Garantías:
-  * La frase semilla solo existe en memoria: no se imprime ni se escribe en disco.
+  * La frase semilla / clave privada solo existe en memoria: no se imprime ni se escribe en disco.
   * La respuesta se pide con getpass (sin eco) y no se guarda.
   * Se cifra con AES-256-GCM; la llave sale de Argon2id(respuesta + llave del QR, salt único).
   * Nunca se sobrescribe una parada ya generada (podría estar fondeada).
@@ -75,15 +75,41 @@ B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 TRON_2DO = "ABCDEFGHJKLMNPQRSTUVWXY"   # 2º carácter posible en TRON (Z y 9 son rarísimos)
 
 
-MAX_INTENTOS = 3e8   # ~1 día en un PC de 8 núcleos; más allá no se permite
+MAX_INTENTOS = {"frase": 3e8, "clave": 3e9}   # ~1 día / ~unas horas; más allá no se permite
+VELOCIDAD = {"frase": 500, "clave": 50_000}      # intentos/s por núcleo, aproximado
+N_SECP = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 
 
-def nueva_wallet(red: str, prefijo: str = "", mayus: bool = True, sufijo: str = ""):
-    """Devuelve (frase, dirección). Con prefijo/sufijo, busca usando todos los núcleos."""
+def nueva_wallet(red: str, prefijo: str = "", mayus: bool = True, sufijo: str = "",
+                 formato: str = "frase"):
+    """Devuelve (secreto, dirección). secreto = 12 palabras o clave privada hex (solo TRON)."""
     if prefijo or sufijo:
-        return buscar_patron(red, prefijo, sufijo, mayus)
+        return buscar_patron(red, prefijo, sufijo, mayus, formato)
+    if formato == "clave":
+        clave = (secrets.randbelow(N_SECP - 1) + 1).to_bytes(32, "big").hex()
+        return clave, direccion_de_secreto(clave, red, formato)
     frase = str(Bip39MnemonicGenerator().FromEntropy(secrets.token_bytes(16)))  # 12 palabras
     return frase, direccion_de(frase, red)
+
+
+def direccion_de_secreto(secreto: str, red: str, formato: str) -> str:
+    if formato == "frase":
+        return direccion_de(secreto, red)
+    from bip_utils import Secp256k1PrivateKey, TrxAddrEncoder
+    return TrxAddrEncoder.EncodeKey(Secp256k1PrivateKey.FromBytes(bytes.fromhex(secreto)).PublicKey())
+
+
+def _tron_de_pub(pub) -> str:
+    """Dirección TRON desde una clave pública de coincurve (rápido, sin bip_utils)."""
+    import hashlib
+    from Crypto.Hash import keccak
+    raw = b"\x41" + keccak.new(digest_bits=256, data=pub.format(False)[1:]).digest()[-20:]
+    raw += hashlib.sha256(hashlib.sha256(raw).digest()).digest()[:4]
+    n, out = int.from_bytes(raw, "big"), ""
+    while n:
+        n, r = divmod(n, 58)
+        out = B58[r] + out
+    return out
 
 
 def coincide(direccion: str, prefijo: str, sufijo: str, mayus: bool) -> bool:
@@ -96,7 +122,10 @@ def coincide(direccion: str, prefijo: str, sufijo: str, mayus: bool) -> bool:
             fin.lower() == sufijo.lower())
 
 
-def validar_patron(red: str, prefijo: str, sufijo: str, mayus: bool = True) -> str | None:
+def validar_patron(red: str, prefijo: str, sufijo: str, mayus: bool = True,
+                   formato: str = "frase") -> str | None:
+    if formato == "clave" and red != "tron":
+        return "El formato «clave» solo está disponible para TRON."
     for parte in (prefijo, sufijo):
         malos = [c for c in parte if c not in B58]
         if malos:
@@ -108,9 +137,9 @@ def validar_patron(red: str, prefijo: str, sufijo: str, mayus: bool = True) -> s
             return (f"«{prefijo}»: en TRON el 2º carácter solo puede ser una mayúscula "
                     f"A–Y (sin I ni O). Prueba «T{prefijo[1].upper()}{prefijo[2:]}».")
     n = intentos_esperados(red, prefijo, sufijo, mayus)
-    if n > MAX_INTENTOS:
-        return (f"«{prefijo}…{sufijo}»: ~{n:,.0f} intentos, tardaría semanas o años. "
-                f"Acorta el prefijo o el sufijo.")
+    if n > MAX_INTENTOS[formato]:
+        return (f"«{prefijo}…{sufijo}»: ~{n:,.0f} intentos, demasiado con formato «{formato}». "
+                f"Acorta el prefijo o el sufijo" + (" o usa --formato clave." if formato == "frase" else "."))
     return None
 
 
@@ -131,7 +160,7 @@ def intentos_esperados(red: str, prefijo: str, sufijo: str = "", mayus: bool = T
 
 
 def _buscar_lote(args):
-    """Trabajador: prueba `n` frases nuevas; devuelve la primera que encaje o None."""
+    """Trabajador (12 palabras): prueba `n` frases nuevas; devuelve la que encaje o None."""
     red, prefijo, sufijo, mayus, n = args
     for _ in range(n):
         frase = str(Bip39MnemonicGenerator().FromEntropy(secrets.token_bytes(16)))
@@ -141,12 +170,29 @@ def _buscar_lote(args):
     return None
 
 
-def buscar_patron(red: str, prefijo: str, sufijo: str, mayus: bool):
+def _buscar_lote_clave(args):
+    """Trabajador (clave privada TRON): parte de una clave aleatoria k y recorre k, k+1, …
+    sumando G a la clave pública (mucho más rápido que generar cada clave desde cero)."""
+    from coincurve import PrivateKey, PublicKey
+    _red, prefijo, sufijo, mayus, n = args
+    k = secrets.randbelow(N_SECP - 1 - n) + 1
+    P = PrivateKey(k.to_bytes(32, "big")).public_key
+    G = PrivateKey((1).to_bytes(32, "big")).public_key
+    for i in range(n):
+        d = _tron_de_pub(P)
+        if coincide(d, prefijo, sufijo, mayus):
+            return (k + i).to_bytes(32, "big").hex(), d
+        P = PublicKey.combine_keys([P, G])
+    return None
+
+
+def buscar_patron(red: str, prefijo: str, sufijo: str, mayus: bool, formato: str = "frase"):
     import multiprocessing as mp
     import os
     import time
     nucleos = max(1, (os.cpu_count() or 2) - 1)
-    lote = 500
+    lote = 500 if formato == "frase" else 50_000
+    trabajador = _buscar_lote if formato == "frase" else _buscar_lote_clave
     esperados = intentos_esperados(red, prefijo, sufijo, mayus)
     print(f"  Buscando dirección «{prefijo or 'T'}…{sufijo}» "
           f"({'exacto' if mayus else 'sin distinguir mayúsculas'}) con {nucleos} núcleos; "
@@ -154,11 +200,13 @@ def buscar_patron(red: str, prefijo: str, sufijo: str, mayus: bool):
     t0, hechos = time.time(), 0
     with mp.Pool(nucleos) as pool:
         while True:
-            res = pool.map(_buscar_lote, [(red, prefijo, sufijo, mayus, lote)] * nucleos)
+            res = pool.map(trabajador, [(red, prefijo, sufijo, mayus, lote)] * nucleos)
             hechos += lote * nucleos
             hallado = next((r for r in res if r), None)
             if hallado:
                 print(f"\n  ¡Encontrada tras {hechos:,} intentos en {time.time() - t0:.0f} s!")
+                secreto, d = hallado
+                assert direccion_de_secreto(secreto, red, formato) == d   # doble comprobación
                 return hallado
             vel = hechos / (time.time() - t0)
             m = esperados / vel / 60
@@ -237,22 +285,23 @@ def cmd_generar(a):
 
     errores = [e for p in paradas if p["id"] not in ya
                for e in [validar_patron(a.red, p.get("prefijo", ""), p.get("sufijo", ""),
-                                        mayus_de(p))] if e]
+                                        mayus_de(p), a.formato)] if e]
     if errores:
         sys.exit("Prefijos imposibles en mis_paradas.json:\n  " + "\n  ".join(errores))
 
+    print(f"Formato: {'clave privada' if a.formato == 'clave' else '12 palabras'} · ", end="")
     print(f"Red: {a.red.upper()} · Argon2id m={a.memoria_mib} MiB t={kdf['t']} p={kdf['p']}")
     for p in paradas:
         if p["id"] in ya:
             print(f"\n{p['id']} ({p['ciudad']}) ya existe: se OMITE (podría estar fondeada).")
             continue
         respuesta = pedir_respuesta(p)
-        frase, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus_de(p),
-                                        p.get("sufijo", ""))
+        secreto, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus_de(p),
+                                          p.get("sufijo", ""), a.formato)
         llave_qr = b64url(secrets.token_bytes(16))
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
         llave = derivar_llave(respuesta, llave_qr, salt, kdf)
-        contenido = json.dumps({"red": a.red, "frase": frase, "direccion": direccion,
+        contenido = json.dumps({"red": a.red, a.formato: secreto, "direccion": direccion,
                                 "ciudad": p["ciudad"], "mensaje": p["mensaje"],
                                 "prefijo": p.get("prefijo", ""), "sufijo": p.get("sufijo", "")},
                                ensure_ascii=False).encode("utf-8")
@@ -261,8 +310,8 @@ def cmd_generar(a):
         # Autoverificación: re-derivar y descifrar antes de dar nada por bueno.
         prueba = json.loads(AESGCM(derivar_llave(respuesta, llave_qr, salt, kdf))
                             .decrypt(nonce, ct, p["id"].encode()))
-        assert direccion_de(prueba["frase"], a.red) == direccion
-        del frase, contenido, prueba, llave, respuesta
+        assert direccion_de_secreto(prueba[a.formato], a.red, a.formato) == direccion
+        del secreto, contenido, prueba, llave, respuesta
 
         export["paradas"].append({
             "id": p["id"], "ciudad": p["ciudad"], "pregunta": p["pregunta"],
@@ -360,6 +409,8 @@ def main():
     g.add_argument("--solo", nargs="+", help="ids a generar, p.ej. parada-0")
     g.add_argument("--memoria-mib", type=int, default=128,
                    help="memoria de Argon2id (por defecto 128; baja a 64 si un móvil viejo falla)")
+    g.add_argument("--formato", choices=["clave", "frase"], default="frase",
+                   help="frase = 12 palabras; clave = clave privada (solo TRON, ~100× más rápido con prefijos)")
     g.add_argument("--sin-mayusculas", action="store_true",
                    help="el prefijo (desde el 3er carácter) vale en mayúscula o minúscula: mucho más rápido")
     g.set_defaults(f=cmd_generar)

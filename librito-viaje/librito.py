@@ -226,10 +226,46 @@ def direccion_de(frase: str, red: str) -> str:
     return ctx.PublicKey().ToAddress()
 
 
-def pedir_respuesta(parada: dict) -> str:
-    print(f"\n=== {parada['id']} · {parada['ciudad']} ===")
-    print(f"Pregunta: {parada['pregunta']}")
+def sobres_de(p: dict) -> list:
+    """Sobres de una parada. Formato nuevo: claves "dinero" y "viaje".
+    Formato antiguo (pregunta/mensaje sueltos) = un único sobre con dinero y mensaje."""
+    if "dinero" in p or "viaje" in p:
+        out = []
+        if "dinero" in p:
+            out.append(dict(p["dinero"], tipo="dinero"))
+        if "viaje" in p:
+            out.append(dict(p["viaje"], tipo="viaje"))
+        return out
+    return [{"tipo": "dinero", "pregunta": p["pregunta"], "mensaje": p.get("mensaje", "")}]
+
+
+def validar_sobre(pid: str, s: dict) -> str | None:
+    ops = s.get("opciones")
+    if ops is None:
+        return None
+    if not (2 <= len(ops) <= 4):
+        return f"{pid}/{s['tipo']}: pon entre 2 y 4 opciones."
+    if len({normalizar(o) for o in ops}) != len(ops):
+        return f"{pid}/{s['tipo']}: hay opciones que quedan iguales tras normalizar."
+    return None
+
+
+def pedir_respuesta(parada: dict, sobre: dict) -> str:
+    print(f"\n=== {parada['id']} · {parada['ciudad']} · sobre «{sobre['tipo']}» ===")
+    print(f"Pregunta: {sobre['pregunta']}")
+    ops = sobre.get("opciones")
+    if ops:
+        for i, o in enumerate(ops, 1):
+            print(f"  {i}. {o}")
     while True:
+        if ops:
+            r1 = getpass.getpass(f"Número de la opción correcta (1–{len(ops)}, no se verá): ").strip()
+            r2 = getpass.getpass("Repítelo: ").strip()
+            if r1 != r2 or not r1.isdigit() or not 1 <= int(r1) <= len(ops):
+                print("  No válido o no coinciden. Otra vez.")
+                continue
+            print("  OK.")
+            return normalizar(ops[int(r1) - 1])
         r1 = normalizar(getpass.getpass("Respuesta (no se verá al escribir): "))
         if not r1:
             print("  La respuesta quedó vacía tras normalizar. Otra vez.")
@@ -242,6 +278,16 @@ def pedir_respuesta(parada: dict) -> str:
             print(f"  Aviso: solo {len(r1)} caracteres; es fácil de adivinar.")
         print(f"  OK ({len(r1)} caracteres tras normalizar).")
         return r1
+
+
+def cifrar(respuesta: str, llave_qr: str, kdf: dict, contenido: dict, aad: bytes) -> dict:
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    datos = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
+    ct = AESGCM(derivar_llave(respuesta, llave_qr, salt, kdf)).encrypt(nonce, datos, aad)
+    # Autoverificación: re-derivar y descifrar antes de dar nada por bueno.
+    prueba = json.loads(AESGCM(derivar_llave(respuesta, llave_qr, salt, kdf)).decrypt(nonce, ct, aad))
+    assert prueba == contenido
+    return {"salt": b64(salt), "nonce": b64(nonce), "ciphertext": b64(ct)}
 
 
 def cargar_json(p: Path, defecto):
@@ -285,9 +331,10 @@ def cmd_generar(a):
 
     errores = [e for p in paradas if p["id"] not in ya
                for e in [validar_patron(a.red, p.get("prefijo", ""), p.get("sufijo", ""),
-                                        mayus_de(p), a.formato)] if e]
+                                        mayus_de(p), a.formato)]
+               + [validar_sobre(p["id"], so) for so in sobres_de(p)] if e]
     if errores:
-        sys.exit("Prefijos imposibles en mis_paradas.json:\n  " + "\n  ".join(errores))
+        sys.exit("Errores en mis_paradas.json:\n  " + "\n  ".join(errores))
 
     print(f"Formato: {'clave privada' if a.formato == 'clave' else '12 palabras'} · ", end="")
     print(f"Red: {a.red.upper()} · Argon2id m={a.memoria_mib} MiB t={kdf['t']} p={kdf['p']}")
@@ -295,36 +342,38 @@ def cmd_generar(a):
         if p["id"] in ya:
             print(f"\n{p['id']} ({p['ciudad']}) ya existe: se OMITE (podría estar fondeada).")
             continue
-        respuesta = pedir_respuesta(p)
-        secreto, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus_de(p),
-                                          p.get("sufijo", ""), a.formato)
+        sobres = sobres_de(p)
+        respuestas = [pedir_respuesta(p, so) for so in sobres]
         llave_qr = b64url(secrets.token_bytes(16))
-        salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
-        llave = derivar_llave(respuesta, llave_qr, salt, kdf)
-        contenido = json.dumps({"red": a.red, a.formato: secreto, "direccion": direccion,
-                                "ciudad": p["ciudad"], "mensaje": p["mensaje"],
-                                "prefijo": p.get("prefijo", ""), "sufijo": p.get("sufijo", "")},
-                               ensure_ascii=False).encode("utf-8")
-        ct = AESGCM(llave).encrypt(nonce, contenido, p["id"].encode())
-
-        # Autoverificación: re-derivar y descifrar antes de dar nada por bueno.
-        prueba = json.loads(AESGCM(derivar_llave(respuesta, llave_qr, salt, kdf))
-                            .decrypt(nonce, ct, p["id"].encode()))
-        assert direccion_de_secreto(prueba[a.formato], a.red, a.formato) == direccion
-        del secreto, contenido, prueba, llave, respuesta
+        direccion, publicos = "", []
+        for so, resp in zip(sobres, respuestas):
+            contenido = {"mensaje": so.get("mensaje", ""), "ciudad": p["ciudad"]}
+            if so["tipo"] == "dinero":
+                secreto, direccion = nueva_wallet(a.red, p.get("prefijo", ""), mayus_de(p),
+                                                  p.get("sufijo", ""), a.formato)
+                assert direccion_de_secreto(secreto, a.red, a.formato) == direccion
+                contenido.update({"red": a.red, a.formato: secreto, "direccion": direccion,
+                                  "prefijo": p.get("prefijo", ""), "sufijo": p.get("sufijo", "")})
+                del secreto
+            cif = cifrar(resp, llave_qr, kdf, contenido, f"{p['id']}|{so['tipo']}".encode())
+            del contenido
+            pub = {"tipo": so["tipo"], "pregunta": so["pregunta"], **cif}
+            for extra in ("opciones", "titulo"):
+                if so.get(extra):
+                    pub[extra] = so[extra]
+            publicos.append(pub)
+        del respuestas
 
         export["paradas"].append({
-            "id": p["id"], "ciudad": p["ciudad"], "pregunta": p["pregunta"],
-            "red": a.red, "kdf": kdf, "llave_qr": True,
-            "salt": b64(salt), "nonce": b64(nonce), "ciphertext": b64(ct),
-            "direccion": direccion,
+            "id": p["id"], "ciudad": p["ciudad"], "red": a.red, "kdf": kdf, "llave_qr": True,
+            "sobres": publicos, "direccion": direccion,
         })
         privado[p["id"]] = {"id": p["id"], "ciudad": p["ciudad"], "red": a.red,
                             "direccion": direccion, "llave_qr": llave_qr}
         # Guardar tras cada parada, así un Ctrl+C no pierde nada ya creado.
         EXPORT.write_text(json.dumps(export, ensure_ascii=False, indent=2), encoding="utf-8")
         escribir_privado(privado)
-        print(f"  Cifrada y verificada. Dirección para fondear: {direccion}")
+        print(f"  Cifrada y verificada." + (f" Dirección para fondear: {direccion}" if direccion else ""))
 
     construir(URL_TXT.read_text().strip() if URL_TXT.exists() else None)
 
@@ -345,8 +394,8 @@ def construir(url):
     privado = leer_privado()
 
     # Página: un solo HTML con librería y datos embebidos. Sin direcciones (van cifradas).
-    publico = [{k: p[k] for k in ("id", "ciudad", "pregunta", "red", "kdf", "llave_qr",
-                                  "salt", "nonce", "ciphertext")} for p in export["paradas"]]
+    publico = [{k: p[k] for k in ("id", "ciudad", "red", "kdf", "llave_qr", "sobres")}
+               for p in export["paradas"]]
     datos = json.dumps({"version": VERSION, "paradas": publico}, ensure_ascii=False)
     datos = datos.replace("</", "<\\/")
     pagina = PLANTILLA.read_text(encoding="utf-8")
@@ -368,7 +417,8 @@ def construir(url):
 
     print("\nDirecciones para fondear (también en salida/PRIVADO_llaves_qr.csv):")
     for p in export["paradas"]:
-        print(f"  {p['id']:<10} {p['ciudad']:<10} {p['red']:<7} {p['direccion']}")
+        if p["direccion"]:
+            print(f"  {p['id']:<10} {p['ciudad']:<12} {p['red']:<7} {p['direccion']}")
 
 
 def crear_qrs(url, paradas, privado):
@@ -388,7 +438,7 @@ def crear_qrs(url, paradas, privado):
         tarjetas.append((p, base64.b64encode(archivo.read_bytes()).decode()))
     hojas = "".join(
         f'<div class="t"><div class="n">{p["id"].split("-")[1]}</div><h2>{html.escape(p["ciudad"])}</h2>'
-        f'<img src="data:image/png;base64,{img}"><p>Escanéame al llegar</p></div>'
+        f'<img src="data:image/png;base64,{img}"><p>Escanéame</p></div>'
         for p, img in tarjetas)
     (QR_DIR / "imprimir.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>QRs para imprimir</title><style>'

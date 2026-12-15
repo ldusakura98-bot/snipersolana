@@ -12,23 +12,29 @@
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; background:var(--papel); color:var(--tinta);
          font-family: Georgia, "Times New Roman", serif; display:flex; justify-content:center; }
-  main { width:100%; max-width:30rem; padding:2.5rem 1.4rem 4rem; }
+  main { width:100%; max-width:30rem; padding:2.5rem 1.2rem 4rem; }
   .num { letter-spacing:.3em; text-transform:uppercase; font-size:.8rem; color:var(--suave); }
-  h1 { font-size:2.4rem; margin:.2rem 0 1.4rem; }
-  .pregunta { font-size:1.25rem; line-height:1.45; margin-bottom:1.2rem; }
-  input { width:100%; font:inherit; font-size:1.15rem; padding:.8rem 1rem; border:2px solid var(--tinta);
-          border-radius:.6rem; background:#fffaf1; color:var(--tinta); }
-  button { font:inherit; font-size:1.05rem; margin-top:.9rem; padding:.75rem 1.4rem; border:0;
+  h1 { font-size:2.4rem; margin:.2rem 0 1.2rem; }
+  .sobre { background:#fffaf1; border:1px solid #d8c8ae; border-radius:.9rem; padding:1.1rem; margin-bottom:1.4rem; }
+  .sobre h2 { font-size:1.15rem; margin:0 0 .7rem; }
+  .pregunta { font-size:1.15rem; line-height:1.45; margin:.2rem 0 1rem; }
+  input { width:100%; font:inherit; font-size:1.1rem; padding:.75rem 1rem; border:2px solid var(--tinta);
+          border-radius:.6rem; background:#fff; color:var(--tinta); }
+  button { font:inherit; font-size:1.02rem; margin-top:.8rem; padding:.7rem 1.3rem; border:0;
            border-radius:.6rem; background:var(--acento); color:#fff; cursor:pointer; }
-  button:disabled { opacity:.6; }
-  .estado { min-height:1.6rem; margin-top:.9rem; color:var(--suave); }
-  .mensaje { white-space:pre-wrap; font-size:1.15rem; line-height:1.55; border-left:4px solid var(--acento);
-             padding:.4rem 0 .4rem 1rem; margin:1.2rem 0 2rem; }
-  .caja { background:#fffaf1; border:1px solid #d8c8ae; border-radius:.8rem; padding:1.1rem; }
+  button:disabled { opacity:.55; }
+  .opciones { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; }
+  .opciones button { margin:0; min-height:4.2rem; font-family:system-ui, sans-serif; font-weight:700;
+                     font-size:1rem; text-align:left; padding:.7rem .8rem; }
+  .op0 { background:#e21b3c; } .op1 { background:#1368ce; } .op2 { background:#d89e00; } .op3 { background:#26890c; }
+  .estado { min-height:1.5rem; margin-top:.8rem; color:var(--suave); }
+  .mensaje { white-space:pre-wrap; font-size:1.12rem; line-height:1.55; border-left:4px solid var(--acento);
+             padding:.3rem 0 .3rem 1rem; margin:.4rem 0 1rem; }
   ol.palabras { columns:2; margin:.6rem 0 0; padding-left:2rem; font-family:ui-monospace, Menlo, monospace;
                 font-size:1.05rem; line-height:1.9; }
   .aviso { font-size:.9rem; color:#7a3b22; line-height:1.45; }
-  .dir { word-break:break-all; font-family:ui-monospace, Menlo, monospace; font-size:.85rem; }
+  .mono { word-break:break-all; font-family:ui-monospace, Menlo, monospace; font-size:.9rem; }
+  .clave { background:#f1e6d2; padding:.7rem; border-radius:.5rem; font-size:1rem; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -39,38 +45,43 @@
     <p class="pregunta" id="vacio-texto">Este librito se abre escaneando sus códigos QR.</p>
   </section>
 
-  <section id="preguntar" hidden>
+  <section id="parada" hidden>
     <div class="num" id="num"></div>
     <h1 id="ciudad"></h1>
-    <p class="pregunta" id="pregunta"></p>
-    <form id="form" autocomplete="off">
-      <input id="respuesta" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Respuesta">
-      <button id="boton" type="submit">Abrir</button>
-    </form>
-    <div class="estado" id="estado" role="status"></div>
-  </section>
-
-  <section id="abierto" hidden>
-    <div class="num" id="num2"></div>
-    <h1 id="ciudad2"></h1>
-    <div class="mensaje" id="mensaje"></div>
-    <div class="caja">
-      <strong>Tu regalo de esta parada</strong>
-      <p class="aviso">Hay USDT en una billetera de <span id="red"></span>. Abre <span id="app"></span>,
-        <span id="como"></span>
-        Nadie legítimo te pedirá nunca esto: no lo compartas ni le hagas captura.</p>
-      <button id="mostrar" type="button"></button>
-      <ol class="palabras" id="palabras" hidden></ol>
-      <div id="bloque-clave" hidden>
-        <p class="dir" id="clave" style="background:#f1e6d2;padding:.7rem;border-radius:.5rem;font-size:1rem"></p>
-        <button id="copiar" type="button">Copiar clave</button>
-      </div>
-      <p class="aviso" id="gas"></p>
-      <p class="aviso">Dirección (para comprobar que coincide): <span class="dir" id="direccion"></span></p>
-      <p class="aviso" id="germina" hidden>🌱 Fíjate en cómo empieza (y termina) la dirección… va creciendo en cada parada.</p>
-    </div>
+    <div id="sobres"></div>
   </section>
 </main>
+
+<template id="t-sobre">
+  <div class="sobre">
+    <h2 class="titulo"></h2>
+    <div class="cerrado">
+      <p class="pregunta"></p>
+      <div class="opciones" hidden></div>
+      <form class="texto" autocomplete="off" hidden>
+        <input type="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Respuesta">
+        <button type="submit">Abrir</button>
+      </form>
+      <div class="estado" role="status"></div>
+    </div>
+    <div class="abierto" hidden>
+      <div class="mensaje" hidden></div>
+      <div class="regalo" hidden>
+        <p class="aviso">Hay USDT en una billetera de <span class="red"></span>. Abre <span class="app"></span>,
+          <span class="como"></span> Nadie legítimo te pedirá nunca esto: no lo compartas ni le hagas captura.</p>
+        <button type="button" class="mostrar"></button>
+        <ol class="palabras" hidden></ol>
+        <div class="bloque-clave" hidden>
+          <p class="mono clave"></p>
+          <button type="button" class="copiar">Copiar clave</button>
+        </div>
+        <p class="aviso gas"></p>
+        <p class="aviso">Dirección (para comprobar que coincide): <span class="mono direccion"></span></p>
+        <p class="aviso germina" hidden>🌱 Fíjate en cómo empieza (y termina) la dirección… va creciendo en cada parada.</p>
+      </div>
+    </div>
+  </div>
+</template>
 
 <script>/*__ARGON2__*/</script>
 <script>
@@ -78,12 +89,13 @@
 const DATOS = /*__DATOS__*/null;
 const VERSION = "librito-v1";
 const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder();
 
 function normalizar(t) {            // idéntica a normalizar() del script de Python
   return t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/gu, "");
 }
 function deB64(s) { return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); }
-function mostrar(id) { for (const s of ["vacio", "preguntar", "abierto"]) $(s).hidden = s !== id; }
+function mostrar(id) { for (const s of ["vacio", "parada"]) $(s).hidden = s !== id; }
 
 // Leer "#parada-N&k=LLAVE" y quitarlo de la barra / historial.
 const frag = decodeURIComponent(location.hash.slice(1));
@@ -99,81 +111,103 @@ if (!parada) {
   $("vacio-texto").textContent = "Vuelve a escanear el código QR del librito para abrir esta parada.";
 } else {
   const n = paradaId.split("-")[1];
-  $("num").textContent = $("num2").textContent = n === "0" ? "Parada de prueba" : "Parada " + n;
-  $("ciudad").textContent = $("ciudad2").textContent = parada.ciudad;
-  $("pregunta").textContent = parada.pregunta;
-  mostrar("preguntar");
-  $("respuesta").focus();
+  $("num").textContent = n === "0" ? "Parada de prueba" : "Parada " + n;
+  $("ciudad").textContent = parada.ciudad;
+  for (const s of parada.sobres) $("sobres").appendChild(crearSobre(s));
+  mostrar("parada");
 }
 
-let ocupado = false;
-$("form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  if (ocupado) return;
-  const r = normalizar($("respuesta").value);
-  if (!r) return;
-  ocupado = true; $("boton").disabled = true;
-  $("estado").textContent = "Pensando…";
-  try {
-    const k = parada.kdf;
-    const llave = await hashwasm.argon2id({
-      password: new TextEncoder().encode(VERSION + "|" + llaveQr + "|" + r),
-      salt: deB64(parada.salt), iterations: k.t, parallelism: k.p,
-      memorySize: k.m_kib, hashLength: 32, outputType: "binary",
-    });
-    const clave = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
-    const plano = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: deB64(parada.nonce), additionalData: new TextEncoder().encode(parada.id) },
-      clave, deB64(parada.ciphertext));
-    abrir(JSON.parse(new TextDecoder().decode(plano)));
-  } catch (e) {
-    if (e && e.name !== "OperationError") console.error(e);  // fallo técnico (no de respuesta)
-    $("estado").textContent = "No es esa. Inténtalo de nuevo.";
-  } finally {
-    ocupado = false; $("boton").disabled = false;
-  }
-});
+async function descifrar(sobre, respuesta) {
+  const k = parada.kdf;
+  const llave = await hashwasm.argon2id({
+    password: enc.encode(VERSION + "|" + llaveQr + "|" + normalizar(respuesta)),
+    salt: deB64(sobre.salt), iterations: k.t, parallelism: k.p,
+    memorySize: k.m_kib, hashLength: 32, outputType: "binary",
+  });
+  const clave = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
+  const plano = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: deB64(sobre.nonce), additionalData: enc.encode(parada.id + "|" + sobre.tipo) },
+    clave, deB64(sobre.ciphertext));
+  return JSON.parse(new TextDecoder().decode(plano));
+}
 
-function abrir(c) {
-  $("respuesta").value = "";
-  $("mensaje").textContent = c.mensaje;
+function crearSobre(s) {
+  const el = $("t-sobre").content.firstElementChild.cloneNode(true);
+  const q = (c) => el.querySelector(c);
+  q(".titulo").textContent = s.titulo ||
+    (s.tipo === "dinero" ? "💰 Tu regalo" : "✉️ Ábrelo al llegar a " + parada.ciudad);
+  q(".pregunta").textContent = s.pregunta;
+  let ocupado = false;
+  const botones = [];
+  async function intentar(respuesta) {
+    if (ocupado || !normalizar(respuesta)) return;
+    ocupado = true; botones.forEach((b) => (b.disabled = true));
+    q(".estado").textContent = "Pensando…";
+    try {
+      abrir(el, await descifrar(s, respuesta));
+    } catch (e) {
+      if (e && e.name !== "OperationError") console.error(e);   // fallo técnico, no de respuesta
+      q(".estado").textContent = "No es esa. Inténtalo de nuevo.";
+    } finally {
+      ocupado = false; botones.forEach((b) => (b.disabled = false));
+    }
+  }
+  if (s.opciones) {                       // estilo Kahoot: botones de colores
+    const caja = q(".opciones"); caja.hidden = false;
+    s.opciones.forEach((o, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "op" + i;
+      b.textContent = ["▲", "◆", "●", "■"][i] + "  " + o;
+      b.onclick = () => intentar(o);
+      caja.appendChild(b); botones.push(b);
+    });
+  } else {                                // respuesta escrita
+    const f = q(".texto"); f.hidden = false;
+    botones.push(f.querySelector("button"));
+    f.onsubmit = (ev) => { ev.preventDefault(); intentar(f.querySelector("input").value); };
+  }
+  return el;
+}
+
+function abrir(el, c) {
+  const q = (sel) => el.querySelector(sel);
+  q(".cerrado").hidden = true; q(".abierto").hidden = false;
+  if (c.mensaje) { q(".mensaje").textContent = c.mensaje; q(".mensaje").hidden = false; }
+  if (!c.direccion) return;               // sobre sin dinero: solo mensaje
+
+  q(".regalo").hidden = false;
   const sol = c.red === "solana";
-  $("red").textContent = sol ? "Solana" : "TRON";
-  $("app").textContent = sol ? "Phantom" : "TronLink";
-  $("gas").textContent = sol
+  q(".red").textContent = sol ? "Solana" : "TRON";
+  q(".app").textContent = sol ? "Phantom" : "TronLink";
+  q(".gas").textContent = sol
     ? "La billetera ya trae un poco de SOL para pagar la comisión al mover los USDT."
-    : "La billetera trae unos 10 TRX para la comisión: alcanza para UN envío de USDT. "
-      + "Envía todo el saldo de una vez, en red TRON (TRC20), a una dirección que YA tenga USDT "
-      + "(p. ej. tu billetera principal o tu depósito de exchange ya usado): así cuesta ~6,5 TRX. "
-      + "A una dirección que nunca tuvo USDT cuesta ~13 TRX y no alcanzaría.";
+    : "La billetera trae TRX para la comisión: alcanza para UN envío de USDT. Envía todo el saldo "
+      + "de una vez, en red TRON (TRC20), a tu billetera. Si tu billetera nunca ha tenido USDT, "
+      + "haz primero el envío de la parada 1, que trae más TRX (el primer envío cuesta ~13 TRX; los demás ~6,5).";
   const pre = c.prefijo ? c.direccion.slice(0, c.prefijo.length) : "";
   const suf = c.sufijo ? c.direccion.slice(-c.sufijo.length) : "";
   const fuerte = (t) => { const b = document.createElement("strong"); b.textContent = t; b.style.color = "var(--acento)"; return b; };
-  $("germina").hidden = !c.prefijo && !c.sufijo;
-  $("direccion").replaceChildren(fuerte(pre),
+  q(".germina").hidden = !c.prefijo && !c.sufijo;
+  q(".direccion").replaceChildren(fuerte(pre),
     document.createTextNode(c.direccion.slice(pre.length, c.direccion.length - suf.length)), fuerte(suf));
-  let caja, txtMostrar;
-  if (c.clave) {   // clave privada (64 caracteres hex)
-    $("como").textContent = "elige «Importar billetera → Clave privada» y pega esta clave (botón Copiar).";
-    $("clave").textContent = c.clave;
-    caja = $("bloque-clave"); txtMostrar = "Mostrar la clave privada";
-    $("copiar").onclick = async () => {
-      try { await navigator.clipboard.writeText(c.clave); $("copiar").textContent = "¡Copiada!"; }
-      catch { $("copiar").textContent = "Mantén pulsada la clave para copiarla"; }
-      setTimeout(() => { $("copiar").textContent = "Copiar clave"; }, 4000);
+
+  let caja, txt;
+  if (c.clave) {                          // clave privada (64 caracteres hex)
+    q(".como").textContent = "elige «Importar billetera → Clave privada» y pega esta clave (botón Copiar).";
+    q(".clave").textContent = c.clave;
+    caja = q(".bloque-clave"); txt = "Mostrar la clave privada";
+    q(".copiar").onclick = async () => {
+      try { await navigator.clipboard.writeText(c.clave); q(".copiar").textContent = "¡Copiada!"; }
+      catch { q(".copiar").textContent = "Mantén pulsada la clave para copiarla"; }
+      setTimeout(() => { q(".copiar").textContent = "Copiar clave"; }, 4000);
     };
-  } else {          // 12 palabras
-    $("como").textContent = "elige «Importar / Restaurar con frase secreta» y escribe estas 12 palabras en orden.";
-    caja = $("palabras"); txtMostrar = "Mostrar las 12 palabras";
+  } else {                                // 12 palabras
+    q(".como").textContent = "elige «Importar / Restaurar con frase secreta» y escribe estas 12 palabras en orden.";
+    caja = q(".palabras"); txt = "Mostrar las 12 palabras";
     c.frase.split(" ").forEach((w) => { const li = document.createElement("li"); li.textContent = w; caja.appendChild(li); });
   }
-  $("mostrar").textContent = txtMostrar;
-  $("mostrar").onclick = () => {
-    caja.hidden = !caja.hidden;
-    $("mostrar").textContent = caja.hidden ? txtMostrar : "Ocultar";
-  };
-  mostrar("abierto");
-  window.scrollTo(0, 0);
+  q(".mostrar").textContent = txt;
+  q(".mostrar").onclick = () => { caja.hidden = !caja.hidden; q(".mostrar").textContent = caja.hidden ? txt : "Ocultar"; };
 }
 </script>
 </body>

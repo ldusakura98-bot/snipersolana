@@ -54,6 +54,18 @@ Plan:
 
 (`--red solana` sigue disponible: 0,01 SOL por wallet, comisiones de centavos.)
 
+### Dos sobres por parada
+
+Cada QR abre dos sobres, cada uno con su propia pregunta y su propio cifrado:
+
+- **💰 `dinero`**: la clave de la wallet. Normalmente es una pregunta tipo Kahoot (`"opciones"`, de 2 a 4 botones
+  de colores). Ella lo abre el día que recibe el librito y mueve los USDT a su billetera ese mismo día.
+- **✉️ `viaje`**: tu mensaje, para abrirlo al llegar a cada ciudad. No contiene dinero.
+
+Con 4 opciones cualquiera puede acertar probando, así que lo que protege el dinero es **el librito físico**
+(la llave del QR). Por eso conviene que mueva los USDT a su billetera el mismo día.
+Al generar, el script pregunta el **número** de la opción correcta y no lo guarda.
+
 ### Formato: 12 palabras o clave privada
 
 - `--formato frase` (por defecto): 12 palabras, compatibles con Phantom y TronLink.

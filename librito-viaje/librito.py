@@ -361,7 +361,7 @@ def cmd_generar(a):
             cif = cifrar(resp, llave_qr, kdf, contenido, f"{p['id']}|{so['tipo']}".encode())
             del contenido
             pub = {"tipo": so["tipo"], "pregunta": so["pregunta"], **cif}
-            for extra in ("opciones", "titulo"):
+            for extra in ("opciones", "titulo", "subtitulo"):
                 if so.get(extra):
                     pub[extra] = so[extra]
             publicos.append(pub)
@@ -370,6 +370,7 @@ def cmd_generar(a):
         export["paradas"].append({
             "id": p["id"], "ciudad": p["ciudad"], "red": a.red, "kdf": kdf, "llave_qr": True,
             "sobres": publicos, "direccion": direccion, "monto_usd": p.get("monto_usd"),
+            "lema": p.get("lema", ""),
         })
         privado[p["id"]] = {"id": p["id"], "ciudad": p["ciudad"], "red": a.red,
                             "direccion": direccion, "llave_qr": llave_qr}
@@ -397,7 +398,12 @@ def construir(url):
     privado = leer_privado()
 
     # Página: un solo HTML con librería y datos embebidos. Sin direcciones (van cifradas).
-    publico = [{k: p[k] for k in ("id", "ciudad", "red", "kdf", "llave_qr", "sobres")}
+    # Los lemas (texto público bajo el nombre de la ciudad) se pueden editar sin regenerar.
+    config = cargar_json(AQUI / "mis_paradas.json", {"paradas": []})
+    lemas = {c["id"]: c.get("lema", "") for c in config.get("paradas", [])}
+    for p in export["paradas"]:
+        p["lema"] = lemas.get(p["id"]) or p.get("lema", "")
+    publico = [{k: p[k] for k in ("id", "ciudad", "lema", "red", "kdf", "llave_qr", "sobres")}
                for p in export["paradas"]]
     datos = json.dumps({"version": VERSION, "paradas": publico}, ensure_ascii=False)
     datos = datos.replace("</", "<\\/")
@@ -406,10 +412,7 @@ def construir(url):
     pagina = pagina.replace("/*__DATOS__*/null", datos)
     PUBLICAR.mkdir(parents=True, exist_ok=True)
     (PUBLICAR / "pagina.html").write_text(pagina, encoding="utf-8")
-    (PUBLICAR / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        '<title>Librito</title><body style="font-family:system-ui;text-align:center;padding:3em">'
-        "🚲 Este librito se abre escaneando sus códigos QR.</body>", encoding="utf-8")
+    (PUBLICAR / "index.html").write_text(pagina, encoding="utf-8")   # sin QR = portada
     print(f"\nPágina lista: {PUBLICAR / 'pagina.html'}")
 
     if not url:
@@ -443,16 +446,42 @@ def crear_qrs(url, paradas, privado):
         archivo = QR_DIR / f"{p['id']}.png"
         img.save(archivo)
         tarjetas.append((p, base64.b64encode(archivo.read_bytes()).decode()))
-    hojas = "".join(
-        f'<div class="t"><div class="n">{p["id"].split("-")[1]}</div><h2>{html.escape(p["ciudad"])}</h2>'
-        f'<img src="data:image/png;base64,{img}"><p>Escanéame</p></div>'
-        for p, img in tarjetas)
+    total = sum(1 for p, _ in tarjetas if p["id"] != "parada-0")
+    def tarjeta(p, img):
+        n = int(p["id"].split("-")[1])
+        sello = "Parada de prueba" if n == 0 else f"Parada {n:02d} de {total}"
+        lema = f'<p class="lema">{html.escape(p.get("lema", ""))}</p>' if p.get("lema") else ""
+        return (f'<section class="hoja"><div class="marco"><div class="cinta"><span class="bandera"><i></i><i></i><i></i></span>'
+                f'Librito de viaje</div><div class="sello">{sello}</div><h2>{html.escape(p["ciudad"])}</h2>{lema}'
+                f'<div class="qr"><img src="data:image/png;base64,{img}" alt=""></div>'
+                f'<p class="pista">Escanéame con la cámara del celular</p>'
+                f'<p class="sobres">💰 Tu regalo &nbsp;·&nbsp; ✉️ Carta de {html.escape(p["ciudad"])}</p></div></section>')
+    estilos = """
+      @page { size: A5; margin: 0; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #e9e1d2; font-family: "Iowan Old Style", Palatino, Georgia, serif; color: #2a2019; }
+      .hoja { width: 148mm; height: 210mm; margin: 8mm auto; padding: 10mm; background: #f6eedf; page-break-after: always;
+              box-shadow: 0 4px 18px rgba(0,0,0,.15); }
+      .marco { height: 100%; border: 1.2mm double #b4532a; border-radius: 4mm; padding: 9mm 8mm; text-align: center;
+               display: flex; flex-direction: column; align-items: center; }
+      .cinta { font: 600 8pt system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #8f7b67; }
+      .bandera { display: inline-flex; flex-direction: column; width: 6mm; height: 4mm; margin-right: 2mm; vertical-align: -0.6mm; }
+      .bandera i { display: block; } .bandera i:nth-child(1) { flex: 2; background: #f5c400; }
+      .bandera i:nth-child(2) { flex: 1; background: #0b4ea2; } .bandera i:nth-child(3) { flex: 1; background: #d52b1e; }
+      .sello { margin-top: 8mm; transform: rotate(-4deg); border: 0.8mm double #b4532a; color: #b4532a; border-radius: 2mm;
+               padding: 1mm 3mm; font: 700 9pt system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; }
+      h2 { font-size: 30pt; margin: 5mm 0 1mm; }
+      .lema { font-style: italic; color: #5d4c3e; margin: 0; font-size: 11pt; }
+      .qr { margin: auto 0; padding: 4mm; background: #fff; border-radius: 3mm; box-shadow: 0 0 0 0.4mm #dccbb0; }
+      .qr img { display: block; width: 62mm; height: 62mm; image-rendering: pixelated; }
+      .pista { font: 10pt system-ui, sans-serif; color: #5d4c3e; margin: 0 0 2mm; }
+      .sobres { font: 9pt system-ui, sans-serif; color: #8f7b67; margin: 0; }
+      @media print { body { background: none; } .hoja { margin: 0; box-shadow: none; } }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    """
     (QR_DIR / "imprimir.html").write_text(
-        '<!doctype html><meta charset="utf-8"><title>QRs para imprimir</title><style>'
-        "body{font-family:Georgia,serif;margin:0}.t{page-break-after:always;text-align:center;"
-        "padding:2cm 1cm}.n{font-size:14px;letter-spacing:.3em;color:#777}h2{font-size:34px;"
-        "margin:.2em 0}img{width:7cm;height:7cm;image-rendering:pixelated}p{color:#555}</style>"
-        + hojas, encoding="utf-8")
+        '<!doctype html><html lang="es"><meta charset="utf-8"><title>QRs para imprimir</title>'
+        f"<style>{estilos}</style>" + "".join(tarjeta(p, img) for p, img in tarjetas), encoding="utf-8")
     print(f"QRs: {QR_DIR} (imprime {QR_DIR / 'imprimir.html'}). Contienen la llave: trátalos como secretos.")
 
 

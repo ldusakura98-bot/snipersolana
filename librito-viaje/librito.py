@@ -370,7 +370,7 @@ def cmd_generar(a):
         export["paradas"].append({
             "id": p["id"], "ciudad": p["ciudad"], "red": a.red, "kdf": kdf, "llave_qr": True,
             "sobres": publicos, "direccion": direccion, "monto_usd": p.get("monto_usd"),
-            "lema": p.get("lema", ""),
+            "lema": p.get("lema", ""), "escena": p.get("escena", ""),
         })
         privado[p["id"]] = {"id": p["id"], "ciudad": p["ciudad"], "red": a.red,
                             "direccion": direccion, "llave_qr": llave_qr}
@@ -400,10 +400,11 @@ def construir(url):
     # Página: un solo HTML con librería y datos embebidos. Sin direcciones (van cifradas).
     # Los lemas (texto público bajo el nombre de la ciudad) se pueden editar sin regenerar.
     config = cargar_json(AQUI / "mis_paradas.json", {"paradas": []})
-    lemas = {c["id"]: c.get("lema", "") for c in config.get("paradas", [])}
+    conf = {c["id"]: c for c in config.get("paradas", [])}
     for p in export["paradas"]:
-        p["lema"] = lemas.get(p["id"]) or p.get("lema", "")
-    publico = [{k: p[k] for k in ("id", "ciudad", "lema", "red", "kdf", "llave_qr", "sobres")}
+        for campo in ("lema", "escena"):     # textos públicos: se pueden cambiar sin regenerar
+            p[campo] = conf.get(p["id"], {}).get(campo) or p.get(campo, "")
+    publico = [{k: p.get(k, "") for k in ("id", "ciudad", "lema", "escena", "red", "kdf", "llave_qr", "sobres")}
                for p in export["paradas"]]
     datos = json.dumps({"version": VERSION, "paradas": publico}, ensure_ascii=False)
     datos = datos.replace("</", "<\\/")
@@ -431,6 +432,18 @@ def construir(url):
         print(f"  Total USDT: {total}  (+ TRX para comisiones en cada wallet)")
 
 
+# La misma bici de cicloviaje de la página, para la hoja de impresión.
+BICI_SVG = (
+    '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+    '<circle cx="-18" cy="-9" r="9"/><circle cx="18" cy="-9" r="9"/>'
+    '<path d="M-18-9 L-6-24 H12 L18-9 M-6-24 L0-9 L12-24 M0-9 H-18 M-6-24 L-8-29 M-12-29 H-4 M12-24 L14-31 L19-31"/>'
+    '<path d="M-28-23 H-9 M-26-23 L-18-9 M-12-23 L-18-9" stroke-width="1.6"/>'
+    '<path d="M-8-30 L4-41 L13-31 M4-41 L-1-24 L2-13" stroke-width="2.6"/></g>'
+    '<g fill="currentColor"><rect x="-30" y="-22" width="13" height="13" rx="3" opacity=".9"/>'
+    '<rect x="-28" y="-29.5" width="16" height="6" rx="3" opacity=".75"/><rect x="15" y="-21" width="8" height="10" rx="2.5" opacity=".85"/>'
+    '<rect x="14" y="-36" width="8" height="6" rx="2" opacity=".85"/><circle cx="7" cy="-46" r="4"/></g>')
+
+
 def crear_qrs(url, paradas, privado):
     import qrcode
     QR_DIR.mkdir(parents=True, exist_ok=True)
@@ -455,27 +468,31 @@ def crear_qrs(url, paradas, privado):
                 f'Librito de viaje</div><div class="sello">{sello}</div><h2>{html.escape(p["ciudad"])}</h2>{lema}'
                 f'<div class="qr"><img src="data:image/png;base64,{img}" alt=""></div>'
                 f'<p class="pista">Escanéame con la cámara del celular</p>'
+                f'<svg class="ruta" viewBox="0 0 300 40"><path d="M0 30 Q75 14 150 26 T300 22" fill="none" stroke="#40916c" '
+                f'stroke-width="2" stroke-dasharray="4 6" stroke-linecap="round"/><g transform="translate(150 26) scale(.5)" '
+                f'style="color:#1b4332">{BICI_SVG}</g></svg>'
                 f'<p class="sobres">💰 Tu regalo &nbsp;·&nbsp; ✉️ Carta de {html.escape(p["ciudad"])}</p></div></section>')
     estilos = """
       @page { size: A5; margin: 0; }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #e9e1d2; font-family: "Iowan Old Style", Palatino, Georgia, serif; color: #2a2019; }
-      .hoja { width: 148mm; height: 210mm; margin: 8mm auto; padding: 10mm; background: #f6eedf; page-break-after: always;
+      body { margin: 0; background: #e3ecdb; font-family: "Iowan Old Style", Palatino, Georgia, serif; color: #1c2a22; }
+      .hoja { width: 148mm; height: 210mm; margin: 8mm auto; padding: 10mm; background: #f6faf0; page-break-after: always;
               box-shadow: 0 4px 18px rgba(0,0,0,.15); }
-      .marco { height: 100%; border: 1.2mm double #b4532a; border-radius: 4mm; padding: 9mm 8mm; text-align: center;
+      .marco { height: 100%; border: 1.2mm double #2d6a4f; border-radius: 4mm; padding: 9mm 8mm; text-align: center;
                display: flex; flex-direction: column; align-items: center; }
-      .cinta { font: 600 8pt system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #8f7b67; }
+      .cinta { font: 600 8pt system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: #6f8a77; }
       .bandera { display: inline-flex; flex-direction: column; width: 6mm; height: 4mm; margin-right: 2mm; vertical-align: -0.6mm; }
       .bandera i { display: block; } .bandera i:nth-child(1) { flex: 2; background: #f5c400; }
       .bandera i:nth-child(2) { flex: 1; background: #0b4ea2; } .bandera i:nth-child(3) { flex: 1; background: #d52b1e; }
-      .sello { margin-top: 8mm; transform: rotate(-4deg); border: 0.8mm double #b4532a; color: #b4532a; border-radius: 2mm;
+      .sello { margin-top: 8mm; transform: rotate(-4deg); border: 0.8mm double #2d6a4f; color: #2d6a4f; border-radius: 2mm;
                padding: 1mm 3mm; font: 700 9pt system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; }
       h2 { font-size: 30pt; margin: 5mm 0 1mm; }
-      .lema { font-style: italic; color: #5d4c3e; margin: 0; font-size: 11pt; }
-      .qr { margin: auto 0; padding: 4mm; background: #fff; border-radius: 3mm; box-shadow: 0 0 0 0.4mm #dccbb0; }
+      .lema { font-style: italic; color: #44584b; margin: 0; font-size: 11pt; }
+      .qr { margin: auto 0; padding: 4mm; background: #fff; border-radius: 3mm; box-shadow: 0 0 0 0.4mm #c7dbc6; }
       .qr img { display: block; width: 62mm; height: 62mm; image-rendering: pixelated; }
-      .pista { font: 10pt system-ui, sans-serif; color: #5d4c3e; margin: 0 0 2mm; }
-      .sobres { font: 9pt system-ui, sans-serif; color: #8f7b67; margin: 0; }
+      .pista { font: 10pt system-ui, sans-serif; color: #44584b; margin: 0 0 2mm; }
+      .ruta { width: 100%; height: 14mm; margin: 1mm 0 2mm; }
+      .sobres { font: 9pt system-ui, sans-serif; color: #6f8a77; margin: 0; }
       @media print { body { background: none; } .hoja { margin: 0; box-shadow: none; } }
       * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     """

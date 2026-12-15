@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Librito de viaje</title>
+<style>
+  :root { --tinta:#2b2118; --papel:#f6efe2; --acento:#b5542d; --suave:#8a7a66; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--papel); color:var(--tinta);
+         font-family: Georgia, "Times New Roman", serif; display:flex; justify-content:center; }
+  main { width:100%; max-width:30rem; padding:2.5rem 1.4rem 4rem; }
+  .num { letter-spacing:.3em; text-transform:uppercase; font-size:.8rem; color:var(--suave); }
+  h1 { font-size:2.4rem; margin:.2rem 0 1.4rem; }
+  .pregunta { font-size:1.25rem; line-height:1.45; margin-bottom:1.2rem; }
+  input { width:100%; font:inherit; font-size:1.15rem; padding:.8rem 1rem; border:2px solid var(--tinta);
+          border-radius:.6rem; background:#fffaf1; color:var(--tinta); }
+  button { font:inherit; font-size:1.05rem; margin-top:.9rem; padding:.75rem 1.4rem; border:0;
+           border-radius:.6rem; background:var(--acento); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .estado { min-height:1.6rem; margin-top:.9rem; color:var(--suave); }
+  .mensaje { white-space:pre-wrap; font-size:1.15rem; line-height:1.55; border-left:4px solid var(--acento);
+             padding:.4rem 0 .4rem 1rem; margin:1.2rem 0 2rem; }
+  .caja { background:#fffaf1; border:1px solid #d8c8ae; border-radius:.8rem; padding:1.1rem; }
+  ol.palabras { columns:2; margin:.6rem 0 0; padding-left:2rem; font-family:ui-monospace, Menlo, monospace;
+                font-size:1.05rem; line-height:1.9; }
+  .aviso { font-size:.9rem; color:#7a3b22; line-height:1.45; }
+  .dir { word-break:break-all; font-family:ui-monospace, Menlo, monospace; font-size:.85rem; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="vacio" hidden>
+    <h1>🚲</h1>
+    <p class="pregunta" id="vacio-texto">Este librito se abre escaneando sus códigos QR.</p>
+  </section>
+
+  <section id="preguntar" hidden>
+    <div class="num" id="num"></div>
+    <h1 id="ciudad"></h1>
+    <p class="pregunta" id="pregunta"></p>
+    <form id="form" autocomplete="off">
+      <input id="respuesta" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Respuesta">
+      <button id="boton" type="submit">Abrir</button>
+    </form>
+    <div class="estado" id="estado" role="status"></div>
+  </section>
+
+  <section id="abierto" hidden>
+    <div class="num" id="num2"></div>
+    <h1 id="ciudad2"></h1>
+    <div class="mensaje" id="mensaje"></div>
+    <div class="caja">
+      <strong>Tu regalo de esta parada</strong>
+      <p class="aviso">Hay USDT en una billetera de <span id="red"></span>. Abre <span id="app"></span>,
+        elige «Importar / Restaurar con frase secreta» y escribe estas 12 palabras en orden.
+        Nadie legítimo te pedirá nunca esta frase: no la compartas ni le hagas captura.</p>
+      <button id="mostrar" type="button">Mostrar las 12 palabras</button>
+      <ol class="palabras" id="palabras" hidden></ol>
+      <p class="aviso" id="gas"></p>
+      <p class="aviso">Dirección (para comprobar que coincide): <span class="dir" id="direccion"></span></p>
+    </div>
+  </section>
+</main>
+
+<script>/*__ARGON2__*/</script>
+<script>
+"use strict";
+const DATOS = /*__DATOS__*/null;
+const VERSION = "librito-v1";
+const $ = (id) => document.getElementById(id);
+
+function normalizar(t) {            // idéntica a normalizar() del script de Python
+  return t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/gu, "");
+}
+function deB64(s) { return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); }
+function mostrar(id) { for (const s of ["vacio", "preguntar", "abierto"]) $(s).hidden = s !== id; }
+
+// Leer "#parada-N&k=LLAVE" y quitarlo de la barra / historial.
+const frag = decodeURIComponent(location.hash.slice(1));
+const [paradaId, ...resto] = frag.split("&");
+const llaveQr = (resto.find((x) => x.startsWith("k=")) || "").slice(2);
+if (location.hash) history.replaceState(null, "", location.pathname + "#" + paradaId);
+const parada = DATOS && DATOS.paradas.find((p) => p.id === paradaId);
+
+if (!parada) {
+  mostrar("vacio");
+} else if (parada.llave_qr && !llaveQr) {
+  mostrar("vacio");
+  $("vacio-texto").textContent = "Vuelve a escanear el código QR del librito para abrir esta parada.";
+} else {
+  const n = paradaId.split("-")[1];
+  $("num").textContent = $("num2").textContent = n === "0" ? "Parada de prueba" : "Parada " + n;
+  $("ciudad").textContent = $("ciudad2").textContent = parada.ciudad;
+  $("pregunta").textContent = parada.pregunta;
+  mostrar("preguntar");
+  $("respuesta").focus();
+}
+
+let ocupado = false;
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (ocupado) return;
+  const r = normalizar($("respuesta").value);
+  if (!r) return;
+  ocupado = true; $("boton").disabled = true;
+  $("estado").textContent = "Pensando…";
+  try {
+    const k = parada.kdf;
+    const llave = await hashwasm.argon2id({
+      password: new TextEncoder().encode(VERSION + "|" + llaveQr + "|" + r),
+      salt: deB64(parada.salt), iterations: k.t, parallelism: k.p,
+      memorySize: k.m_kib, hashLength: 32, outputType: "binary",
+    });
+    const clave = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
+    const plano = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: deB64(parada.nonce), additionalData: new TextEncoder().encode(parada.id) },
+      clave, deB64(parada.ciphertext));
+    abrir(JSON.parse(new TextDecoder().decode(plano)));
+  } catch (e) {
+    if (e && e.name !== "OperationError") console.error(e);  // fallo técnico (no de respuesta)
+    $("estado").textContent = "No es esa. Inténtalo de nuevo.";
+  } finally {
+    ocupado = false; $("boton").disabled = false;
+  }
+});
+
+function abrir(c) {
+  $("respuesta").value = "";
+  $("mensaje").textContent = c.mensaje;
+  const sol = c.red === "solana";
+  $("red").textContent = sol ? "Solana" : "TRON";
+  $("app").textContent = sol ? "Phantom" : "TronLink";
+  $("gas").textContent = sol
+    ? "La billetera ya trae un poco de SOL para pagar la comisión al mover los USDT."
+    : "La billetera ya trae TRX para pagar la comisión (energía) al mover los USDT.";
+  $("direccion").textContent = c.direccion;
+  const ol = $("palabras");
+  c.frase.split(" ").forEach((w) => { const li = document.createElement("li"); li.textContent = w; ol.appendChild(li); });
+  $("mostrar").onclick = () => {
+    ol.hidden = !ol.hidden;
+    $("mostrar").textContent = ol.hidden ? "Mostrar las 12 palabras" : "Ocultar las palabras";
+  };
+  mostrar("abierto");
+  window.scrollTo(0, 0);
+}
+</script>
+</body>
+</html>

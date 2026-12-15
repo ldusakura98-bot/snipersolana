@@ -1,0 +1,5 @@
+# Nada de esto se sube nunca: mensajes personales, llaves de QR, direcciones.
+mis_paradas.json
+salida/
+.venv/
+__pycache__/

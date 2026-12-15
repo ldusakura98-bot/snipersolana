@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""
+Librito de viaje con QRs.
+
+  python librito.py generar --red solana [--solo parada-0]
+  python librito.py construir --url https://TU-SITIO.netlify.app/pagina.html
+
+Garantías:
+  * La frase semilla solo existe en memoria: no se imprime ni se escribe en disco.
+  * La respuesta se pide con getpass (sin eco) y no se guarda.
+  * Se cifra con AES-256-GCM; la llave sale de Argon2id(respuesta + llave del QR, salt único).
+  * Nunca se sobrescribe una parada ya generada (podría estar fondeada).
+"""
+import argparse
+import base64
+import csv
+import getpass
+import html
+import json
+import re
+import secrets
+import sys
+import unicodedata
+from pathlib import Path
+
+from argon2.low_level import Type, hash_secret_raw
+from bip_utils import (Bip39MnemonicGenerator, Bip39SeedGenerator, Bip44,
+                       Bip44Changes, Bip44Coins)
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+AQUI = Path(__file__).resolve().parent
+SALIDA = AQUI / "salida"
+EXPORT = SALIDA / "paradas.json"          # export pedido (sin secretos)
+PRIVADO = SALIDA / "PRIVADO_llaves_qr.csv"  # llaves de QR + direcciones: NO publicar
+URL_TXT = SALIDA / "url.txt"
+PUBLICAR = SALIDA / "publicar"
+QR_DIR = SALIDA / "qr"
+VENDOR_JS = AQUI / "vendor" / "hash-wasm-argon2-4.13.0.umd.min.js"
+PLANTILLA = AQUI / "plantilla.html"
+
+# Argon2id: 128 MiB, 3 pasadas, 1 hilo. Se guarda en el JSON, la página usa lo mismo.
+KDF_DEFAULT = {"alg": "argon2id", "m_kib": 128 * 1024, "t": 3, "p": 1}
+VERSION = "librito-v1"
+
+
+# ---------------------------------------------------------------- utilidades
+def normalizar(texto: str) -> str:
+    """minúsculas, sin tildes/diacríticos, sin espacios. Idéntica a la de la página."""
+    s = unicodedata.normalize("NFD", texto)
+    s = "".join(c for c in s if not unicodedata.category(c).startswith("M"))
+    s = s.lower()
+    return re.sub(r"\s+", "", s)
+
+
+def b64(b: bytes) -> str:
+    return base64.b64encode(b).decode()
+
+
+def b64url(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def password_bytes(respuesta_norm: str, llave_qr: str) -> bytes:
+    return f"{VERSION}|{llave_qr}|{respuesta_norm}".encode("utf-8")
+
+
+def derivar_llave(respuesta_norm: str, llave_qr: str, salt: bytes, kdf: dict) -> bytes:
+    return hash_secret_raw(
+        secret=password_bytes(respuesta_norm, llave_qr), salt=salt,
+        time_cost=kdf["t"], memory_cost=kdf["m_kib"], parallelism=kdf["p"],
+        hash_len=32, type=Type.ID, version=19)
+
+
+def nueva_wallet(red: str):
+    """Devuelve (frase, dirección). Rutas compatibles con Phantom / TronLink."""
+    frase = str(Bip39MnemonicGenerator().FromEntropy(secrets.token_bytes(16)))  # 12 palabras
+    return frase, direccion_de(frase, red)
+
+
+def direccion_de(frase: str, red: str) -> str:
+    seed = Bip39SeedGenerator(frase).Generate()
+    if red == "solana":   # m/44'/501'/0'/0'
+        ctx = Bip44.FromSeed(seed, Bip44Coins.SOLANA).Purpose().Coin().Account(0) \
+            .Change(Bip44Changes.CHAIN_EXT)
+    else:                 # m/44'/195'/0'/0/0
+        ctx = Bip44.FromSeed(seed, Bip44Coins.TRON).Purpose().Coin().Account(0) \
+            .Change(Bip44Changes.CHAIN_EXT).AddressIndex(0)
+    return ctx.PublicKey().ToAddress()
+
+
+def pedir_respuesta(parada: dict) -> str:
+    print(f"\n=== {parada['id']} · {parada['ciudad']} ===")
+    print(f"Pregunta: {parada['pregunta']}")
+    while True:
+        r1 = normalizar(getpass.getpass("Respuesta (no se verá al escribir): "))
+        if not r1:
+            print("  La respuesta quedó vacía tras normalizar. Otra vez.")
+            continue
+        r2 = normalizar(getpass.getpass("Repite la respuesta: "))
+        if r1 != r2:
+            print("  No coinciden (tras normalizar). Otra vez.")
+            continue
+        if len(r1) < 4:
+            print(f"  Aviso: solo {len(r1)} caracteres; es fácil de adivinar.")
+        print(f"  OK ({len(r1)} caracteres tras normalizar).")
+        return r1
+
+
+def cargar_json(p: Path, defecto):
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else defecto
+
+
+def leer_privado() -> dict:
+    if not PRIVADO.exists():
+        return {}
+    with PRIVADO.open(encoding="utf-8", newline="") as f:
+        return {fila["id"]: fila for fila in csv.DictReader(f)}
+
+
+def escribir_privado(filas: dict):
+    with PRIVADO.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["id", "ciudad", "red", "direccion", "llave_qr"])
+        w.writeheader()
+        for fila in filas.values():
+            w.writerow(fila)
+
+
+# ---------------------------------------------------------------- generar
+def cmd_generar(a):
+    config = cargar_json(Path(a.config), None)
+    if config is None:
+        sys.exit(f"No existe {a.config}. Copia mis_paradas.ejemplo.json como mis_paradas.json.")
+    paradas = config["paradas"]
+    if a.solo:
+        paradas = [p for p in paradas if p["id"] in a.solo]
+        if not paradas:
+            sys.exit("Ninguna parada coincide con --solo.")
+
+    SALIDA.mkdir(exist_ok=True)
+    export = cargar_json(EXPORT, {"version": VERSION, "paradas": []})
+    ya = {p["id"] for p in export["paradas"]}
+    privado = leer_privado()
+    kdf = dict(KDF_DEFAULT, m_kib=a.memoria_mib * 1024)
+
+    print(f"Red: {a.red.upper()} · Argon2id m={a.memoria_mib} MiB t={kdf['t']} p={kdf['p']}")
+    for p in paradas:
+        if p["id"] in ya:
+            print(f"\n{p['id']} ({p['ciudad']}) ya existe: se OMITE (podría estar fondeada).")
+            continue
+        respuesta = pedir_respuesta(p)
+        frase, direccion = nueva_wallet(a.red)
+        llave_qr = b64url(secrets.token_bytes(16))
+        salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+        llave = derivar_llave(respuesta, llave_qr, salt, kdf)
+        contenido = json.dumps({"red": a.red, "frase": frase, "direccion": direccion,
+                                "ciudad": p["ciudad"], "mensaje": p["mensaje"]},
+                               ensure_ascii=False).encode("utf-8")
+        ct = AESGCM(llave).encrypt(nonce, contenido, p["id"].encode())
+
+        # Autoverificación: re-derivar y descifrar antes de dar nada por bueno.
+        prueba = json.loads(AESGCM(derivar_llave(respuesta, llave_qr, salt, kdf))
+                            .decrypt(nonce, ct, p["id"].encode()))
+        assert direccion_de(prueba["frase"], a.red) == direccion
+        del frase, contenido, prueba, llave, respuesta
+
+        export["paradas"].append({
+            "id": p["id"], "ciudad": p["ciudad"], "pregunta": p["pregunta"],
+            "red": a.red, "kdf": kdf, "llave_qr": True,
+            "salt": b64(salt), "nonce": b64(nonce), "ciphertext": b64(ct),
+            "direccion": direccion,
+        })
+        privado[p["id"]] = {"id": p["id"], "ciudad": p["ciudad"], "red": a.red,
+                            "direccion": direccion, "llave_qr": llave_qr}
+        # Guardar tras cada parada, así un Ctrl+C no pierde nada ya creado.
+        EXPORT.write_text(json.dumps(export, ensure_ascii=False, indent=2), encoding="utf-8")
+        escribir_privado(privado)
+        print(f"  Cifrada y verificada. Dirección para fondear: {direccion}")
+
+    construir(URL_TXT.read_text().strip() if URL_TXT.exists() else None)
+
+
+# ---------------------------------------------------------------- construir
+def cmd_construir(a):
+    if a.url:
+        SALIDA.mkdir(exist_ok=True)
+        URL_TXT.write_text(a.url.strip())
+    construir(URL_TXT.read_text().strip() if URL_TXT.exists() else None)
+
+
+def construir(url):
+    export = cargar_json(EXPORT, None)
+    if not export or not export["paradas"]:
+        print("\nAún no hay paradas generadas.")
+        return
+    privado = leer_privado()
+
+    # Página: un solo HTML con librería y datos embebidos. Sin direcciones (van cifradas).
+    publico = [{k: p[k] for k in ("id", "ciudad", "pregunta", "red", "kdf", "llave_qr",
+                                  "salt", "nonce", "ciphertext")} for p in export["paradas"]]
+    datos = json.dumps({"version": VERSION, "paradas": publico}, ensure_ascii=False)
+    datos = datos.replace("</", "<\\/")
+    pagina = PLANTILLA.read_text(encoding="utf-8")
+    pagina = pagina.replace("/*__ARGON2__*/", VENDOR_JS.read_text(encoding="utf-8"))
+    pagina = pagina.replace("/*__DATOS__*/null", datos)
+    PUBLICAR.mkdir(parents=True, exist_ok=True)
+    (PUBLICAR / "pagina.html").write_text(pagina, encoding="utf-8")
+    (PUBLICAR / "index.html").write_text(
+        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        '<title>Librito</title><body style="font-family:system-ui;text-align:center;padding:3em">'
+        "🚲 Este librito se abre escaneando sus códigos QR.</body>", encoding="utf-8")
+    print(f"\nPágina lista: {PUBLICAR / 'pagina.html'}")
+
+    if not url:
+        print("Sin URL todavía: corre  python librito.py construir --url https://.../pagina.html"
+              "  para crear los QR.")
+    else:
+        crear_qrs(url, export["paradas"], privado)
+
+    print("\nDirecciones para fondear (también en salida/PRIVADO_llaves_qr.csv):")
+    for p in export["paradas"]:
+        print(f"  {p['id']:<10} {p['ciudad']:<10} {p['red']:<7} {p['direccion']}")
+
+
+def crear_qrs(url, paradas, privado):
+    import qrcode
+    QR_DIR.mkdir(parents=True, exist_ok=True)
+    tarjetas = []
+    for p in paradas:
+        llave = privado.get(p["id"], {}).get("llave_qr")
+        if not llave:
+            print(f"  ¡Falta la llave QR de {p['id']} en {PRIVADO.name}! No se crea su QR.")
+            continue
+        enlace = f"{url.split('#')[0]}#{p['id']}&k={llave}"
+        img = qrcode.make(enlace, error_correction=qrcode.constants.ERROR_CORRECT_M,
+                          box_size=10, border=4)
+        archivo = QR_DIR / f"{p['id']}.png"
+        img.save(archivo)
+        tarjetas.append((p, base64.b64encode(archivo.read_bytes()).decode()))
+    hojas = "".join(
+        f'<div class="t"><div class="n">{p["id"].split("-")[1]}</div><h2>{html.escape(p["ciudad"])}</h2>'
+        f'<img src="data:image/png;base64,{img}"><p>Escanéame al llegar</p></div>'
+        for p, img in tarjetas)
+    (QR_DIR / "imprimir.html").write_text(
+        '<!doctype html><meta charset="utf-8"><title>QRs para imprimir</title><style>'
+        "body{font-family:Georgia,serif;margin:0}.t{page-break-after:always;text-align:center;"
+        "padding:2cm 1cm}.n{font-size:14px;letter-spacing:.3em;color:#777}h2{font-size:34px;"
+        "margin:.2em 0}img{width:7cm;height:7cm;image-rendering:pixelated}p{color:#555}</style>"
+        + hojas, encoding="utf-8")
+    print(f"QRs: {QR_DIR} (imprime {QR_DIR / 'imprimir.html'}). Contienen la llave: trátalos como secretos.")
+
+
+# ---------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser(description="Librito de viaje con QRs")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("generar", help="crea wallets nuevas y las cifra")
+    g.add_argument("--red", choices=["solana", "tron"], required=True)
+    g.add_argument("--config", default=str(AQUI / "mis_paradas.json"))
+    g.add_argument("--solo", nargs="+", help="ids a generar, p.ej. parada-0")
+    g.add_argument("--memoria-mib", type=int, default=128,
+                   help="memoria de Argon2id (por defecto 128; baja a 64 si un móvil viejo falla)")
+    g.set_defaults(f=cmd_generar)
+    c = sub.add_parser("construir", help="regenera página y QRs (no toca wallets)")
+    c.add_argument("--url", help="URL pública de pagina.html")
+    c.set_defaults(f=cmd_construir)
+    a = ap.parse_args()
+    a.f(a)
+
+
+if __name__ == "__main__":
+    main()

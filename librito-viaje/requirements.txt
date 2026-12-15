@@ -1,0 +1,4 @@
+bip_utils==2.14.1
+argon2-cffi==25.1.0
+cryptography==51.0.1
+qrcode[pil]==8.2

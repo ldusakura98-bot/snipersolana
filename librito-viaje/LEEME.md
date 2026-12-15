@@ -1,0 +1,146 @@
+# Librito de viaje con QRs (Tulcán → Cuenca)
+
+Cada parada tiene un QR. Al escanearlo se abre `pagina.html#parada-N&k=…`. Si ella responde
+bien a la pregunta, el navegador descifra la frase semilla de una wallet con USDT y tu mensaje.
+
+## Cómo está protegido
+
+- La frase semilla **solo existe en memoria** mientras corre el script: no se imprime, no se escribe
+  en disco y no está en el repo. La página solo lleva el texto cifrado.
+- Llave = **Argon2id**(`respuesta normalizada` + `llave del QR`, salt aleatorio de 16 bytes por parada),
+  con 128 MiB, 3 pasadas y 1 hilo. Cifrado **AES-256-GCM**, con nonce aleatorio y el id de la parada
+  como dato autenticado (AAD).
+- **La llave del QR** (128 bits aleatorios) va después del `#` de la URL, y el navegador nunca la envía
+  a ningún servidor. Así, la página publicada **no se puede atacar a fuerza bruta** por sí sola: hace falta
+  el librito físico *y* la respuesta. Por eso los QR son secretos: no los publiques ni les saques foto en redes.
+- La página no tiene backend, no carga nada de fuera y su CSP bloquea cualquier conexión de red.
+  Si la respuesta falla, solo dice «No es esa».
+- Normalización (igual en Python y en el navegador): minúsculas, sin tildes ni diéresis (ñ→n), sin espacios.
+- La parada se cifra y luego se descifra otra vez para comprobarla antes de guardarla. El script
+  **nunca sobrescribe** una parada que ya existe, porque podría tener fondos.
+
+Archivos que se generan en `salida\` (ignorados por git):
+
+| Archivo | ¿Publicar? | Contenido |
+|---|---|---|
+| `publicar\pagina.html`, `publicar\index.html` | **Sí** | Página con datos cifrados (sin direcciones) |
+| `paradas.json` | No (no hace daño) | Export: id, pregunta, salt, nonce, ciphertext, kdf, dirección |
+| `PRIVADO_llaves_qr.csv` | **Nunca** | Llave de cada QR y direcciones. Guárdalo en una USB: sirve para reimprimir un QR |
+| `qr\parada-N.png`, `qr\imprimir.html` | **Nunca** | Los QR para imprimir |
+
+> Si ella pierde el librito: con `PRIVADO_llaves_qr.csv` y la respuesta puedes reimprimir el QR
+> (`construir`). Sin el CSV y sin el librito, esos fondos se pierden. Ni tú ni nadie podrá recuperarlos.
+
+## Elegir red
+
+`--red solana` (recomendada): mover USDT cuesta centavos. Deja **0,01 SOL** en cada wallet;
+eso cubre las comisiones y crear la cuenta de USDT del destinatario (~0,002 SOL).
+`--red tron`: mover USDT‑TRC20 sin energía propia quema TRX (hoy ~7–14 TRX por envío).
+Deja **25–30 TRX** en cada wallet. Antes, comprueba la comisión actual en TronScan.
+
+Contratos oficiales de USDT. Compruébalos al enviar:
+Solana `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`, TRON `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`.
+
+---
+
+## Paso a paso en Windows
+
+### 1. Preparar (una vez)
+
+1. Instala **Python 3.13** desde python.org y marca «Add python.exe to PATH».
+2. Descarga esta carpeta `librito-viaje` en, por ejemplo, `C:\librito-viaje`. Puedes usar el ZIP de la
+   rama en GitHub o `git clone`.
+3. Abre **PowerShell** y ejecuta:
+
+```powershell
+cd C:\librito-viaje
+py -3.13 -m venv .venv
+Set-ExecutionPolicy -Scope Process Bypass
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy mis_paradas.ejemplo.json mis_paradas.json
+notepad mis_paradas.json
+```
+
+En el Bloc de notas escribe tus **preguntas** y **mensajes**. Las respuestas **no** van ahí.
+Elige respuestas que nadie pueda sacar de sus redes sociales.
+
+En cada sesión nueva de PowerShell repite `cd C:\librito-viaje`, `Set-ExecutionPolicy -Scope Process Bypass`
+y `.\.venv\Scripts\Activate.ps1`.
+
+### 2. Parada de prueba (con $1)
+
+```powershell
+# Recomendado: desconecta el WiFi mientras generas
+python librito.py generar --red solana --solo parada-0
+```
+
+El script te pide la respuesta dos veces, sin mostrarla. Al final imprime la **dirección** para fondear.
+
+Publica la página (paso 3) y luego crea el QR con la URL definitiva:
+
+```powershell
+python librito.py construir --url https://TU-SITIO.netlify.app/pagina.html
+start salida\qr\parada-0.png
+```
+
+Prueba completa:
+1. Desde tu exchange o wallet envía **1 USDT** (en la red elegida) y **0,01 SOL** (o 25 TRX) a esa dirección.
+2. Escanea el QR desde la pantalla con **su tipo de teléfono**, si puedes con el suyo. Primero pon una
+   respuesta incorrecta y comprueba que solo dice «No es esa». Luego pon la buena, con mayúsculas o tildes distintas.
+3. Toca «Mostrar las 12 palabras» e impórtalas en Phantom (o TronLink). Comprueba que la dirección
+   coincide y que ves el 1 USDT.
+4. **Manda ese 1 USDT a otra dirección.** Así compruebas que el gas alcanza.
+5. Si el teléfono se quedó colgado en «Pensando…» (pasa en móviles muy viejos), genera las paradas
+   reales con `--memoria-mib 64`.
+
+### 3. Publicar la página
+
+**Opción A: Netlify Drop (la más fácil)**
+1. Entra en https://app.netlify.com/drop con tu cuenta. Si no inicias sesión, el sitio se borra.
+2. Arrastra la carpeta `C:\librito-viaje\salida\publicar`.
+3. En *Project configuration → Change project name* elige un nombre. La URL queda así:
+   `https://ese-nombre.netlify.app/pagina.html`.
+4. Cada vez que regeneres, ve a *Deploys* y vuelve a arrastrar la carpeta `publicar`.
+
+**Opción B: GitHub Pages**
+1. Crea un repositorio **nuevo** y público, por ejemplo `librito`. No uses este.
+2. Sube **solo** `pagina.html` e `index.html` de `salida\publicar` con *Add file → Upload files*.
+3. Ve a *Settings → Pages → Deploy from a branch → main / (root)*.
+4. La URL queda así: `https://TU-USUARIO.github.io/librito/pagina.html`.
+
+### 4. Todas las paradas
+
+```powershell
+python librito.py generar --red solana
+```
+
+Las paradas que ya existen (como `parada-0`) se omiten. Te pregunta una por una, de Tulcán a Cuenca.
+Después:
+
+```powershell
+python librito.py construir
+```
+
+Reutiliza la URL guardada. Vuelve a subir `salida\publicar` (paso 3). Abre `salida\qr\imprimir.html`
+y pulsa Ctrl+P: sale una hoja por parada para el librito.
+
+Antes de imprimir, abre en el teléfono cada QR desde la pantalla. Comprueba que carga su ciudad.
+No hace falta responder.
+
+### 5. Fondear
+
+`salida\PRIVADO_llaves_qr.csv` (o la consola) tiene la dirección de cada parada. A cada una envíale los
+USDT + **0,01 SOL** (o **25–30 TRX**). Comprueba en Solscan o TronScan que llegaron.
+
+Al terminar: guarda `PRIVADO_llaves_qr.csv` en una USB y bórralo del PC. Borra también `salida\qr`
+cuando ya hayas impreso.
+
+## Notas
+
+- `vendor/hash-wasm-argon2-4.13.0.umd.min.js` es [hash-wasm](https://github.com/Daninet/hash-wasm) 4.13.0 (MIT),
+  copiado sin cambios de npm. SHA‑256: `acfe11b015852f593aaddc51116f71dc7850e4551e6b34d42c1f88cf39635f03`.
+- Rutas de derivación: Solana `m/44'/501'/0'/0'` (Phantom), TRON `m/44'/195'/0'/0/0` (TronLink).
+  Se comprobaron con el vector conocido «abandon … about».
+- Para probar la página en el PC usa `cd salida\publicar` y `python -m http.server 8000`. Luego abre la URL
+  del QR cambiando el dominio por `http://localhost:8000`. Con `file://` no funciona igual en todos los navegadores.

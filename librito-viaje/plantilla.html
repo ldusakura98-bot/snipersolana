@@ -443,9 +443,10 @@ function separador() {
 /* =============================== arranque =============================== */
 const frag = decodeURIComponent(location.hash.slice(1));
 const [paradaId, ...resto] = frag.split("&");
-const llaveQr = (resto.find((x) => x.startsWith("k=")) || "").slice(2);
+let llaveQr = (resto.find((x) => x.startsWith("k=")) || "").slice(2);
 if (location.hash) history.replaceState(null, "", location.pathname + (paradaId ? "#" + paradaId : ""));
-const parada = DATOS && DATOS.paradas.find((p) => p.id === paradaId);
+let parada = DATOS && DATOS.paradas.find((p) => p.id === paradaId);
+const DEMO = DATOS && DATOS.demo;   // solo en la versión de demostración (billeteras vacías)
 
 
 function portada(aviso) {
@@ -468,7 +469,8 @@ function portada(aviso) {
     const ol = el("ol");
     for (const p of ruta) {
       const li = el("li");
-      li.append(el("span", "ciudad", p.ciudad));
+      if (DEMO) { li.style.cursor = "pointer"; li.onclick = () => abrirDemo(p.id); }
+      li.append(el("span", "ciudad", DEMO ? p.ciudad + " ›" : p.ciudad));
       if (p.lema) li.append(el("small", null, p.lema));
       ol.appendChild(li);
     }
@@ -476,11 +478,26 @@ function portada(aviso) {
     $("itinerario").appendChild(ol);
   }
   if (aviso) $("portada-nota").textContent = aviso;
+  if (DEMO) $("portada-nota").textContent = DEMO.nota;
   vista("portada");
+}
+
+function abrirDemo(id) {
+  parada = DATOS.paradas.find((p) => p.id === id);
+  llaveQr = DEMO.llaves[id];
+  for (const c of ["escena", "mapa", "sobres", "pie"]) $(c).replaceChildren();
+  pintarParada();
+  scrollTo(0, 0);
 }
 
 function pintarParada() {
   const n = numDe(parada.id);
+  if (DEMO) {
+    const v = el("button", "btn sec", "← Todas las paradas (demo)");
+    v.style.margin = "0 0 .8rem"; v.onclick = () => { vista("portada"); scrollTo(0, 0); };
+    const aviso = el("p", "nota", DEMO.nota);
+    $("sobres").append(v, aviso);
+  }
   document.title = parada.ciudad + " · Librito de viaje";
   $("escena").innerHTML = escena(parada.escena || "montana");
   $("sello").textContent = n === 0 ? "Parada de prueba" : "Parada " + String(n).padStart(2, "0");

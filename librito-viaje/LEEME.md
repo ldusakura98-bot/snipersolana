@@ -1,4 +1,4 @@
-# Librito de viaje con QRs (Pasto → Perú)
+# Librito de viaje con QRs (Pasto → Máncora)
 
 Cada parada tiene un QR. Al escanearlo se abre `pagina.html#parada-N&k=…`. Si ella responde
 bien a la pregunta, el navegador descifra la frase semilla de una wallet con USDT y tu mensaje.
